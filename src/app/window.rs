@@ -22,7 +22,6 @@ pub(super) fn attach_content(window: &gtk::Window, content: &gtk::Box) -> gtk::D
 
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&size_probe));
-    window.set_child(None::<&gtk::Widget>);
     overlay.add_overlay(content);
     window.set_child(Some(&overlay));
 
