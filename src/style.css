@@ -1,0 +1,50 @@
+.san-launcher {
+  background-color: transparent;
+  color: @theme_fg_color;
+}
+
+.search-panel,
+.results-panel {
+  background-color: @theme_bg_color;
+  border-radius: 14px;
+  box-shadow: 0 4px 8px alpha(black, 0.12);
+}
+
+.search-panel {
+  padding: 0 16px;
+}
+
+.search-icon {
+  color: alpha(@theme_fg_color, 0.6);
+}
+
+.search-entry {
+  font-size: 18px;
+  padding: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.results {
+  padding: 8px 0 4px;
+  background: transparent;
+}
+
+.results row {
+  margin: 0 8px 4px;
+  border-radius: 8px;
+  transition:
+    background-color 110ms ease-out,
+    color 110ms ease-out;
+}
+
+.results row:selected {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+.error-label {
+  color: @error_color;
+}

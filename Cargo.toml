@@ -1,0 +1,9 @@
+[package]
+name = "san"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+relm4 = "0.11.0"
+gio-unix = "0.22.11"
+gtk4-layer-shell = "0.9.0"
