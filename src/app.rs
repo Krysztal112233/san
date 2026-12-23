@@ -8,6 +8,7 @@ use animation::{animate_content_in, animate_content_out, animations_enabled, nex
 use gtk::prelude::*;
 use relm4::{RelmApp, gtk, prelude::*};
 use scrolling::scroll_to_row;
+use tracing::error;
 use window::{SEARCH_HEIGHT, configure_layer_shell, content_margin, load_css};
 
 use crate::applications::{Application, Applications};
@@ -74,7 +75,8 @@ impl LauncherApp {
             match application.launch() {
                 Ok(()) => self.dismiss(),
                 Err(error) => {
-                    self.status = format!("无法启动 {}：{error}", application.name);
+                    error!(error = %error, "application launch failed");
+                    self.status = format!("无法启动 {}：{}", application.name, error.glib_error());
                 }
             }
         }

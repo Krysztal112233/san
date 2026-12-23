@@ -1,11 +1,15 @@
+mod error;
+
 use std::{
     collections::HashSet,
-    env, fs,
+    env, fs, io,
     path::{Path, PathBuf},
 };
 
 use gio_unix::prelude::*;
 use relm4::gtk::{self, gdk::prelude::*, gio};
+
+pub use error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
 
 const MAX_RESULTS: usize = 50;
 
@@ -16,13 +20,15 @@ pub struct Application {
     pub description: Option<String>,
     pub icon: gio::Icon,
     search_text: String,
+    desktop_path: PathBuf,
 }
 
 impl Application {
-    fn from_desktop_file(path: &Path) -> Option<Self> {
-        let app_info = gio_unix::DesktopAppInfo::from_filename(path)?;
+    fn from_desktop_file(path: &Path) -> Result<Option<Self>, DesktopFileError> {
+        let app_info = gio_unix::DesktopAppInfo::from_filename(path)
+            .ok_or_else(|| DesktopFileError::new(path))?;
         if !app_info.should_show() {
-            return None;
+            return Ok(None);
         }
 
         let name = app_info.name().to_string();
@@ -36,48 +42,98 @@ impl Application {
         let search_text =
             format!("{} {}", name, description.as_deref().unwrap_or_default()).to_lowercase();
 
-        Some(Self {
+        Ok(Some(Self {
             app_info,
             name,
             description,
             icon,
             search_text,
-        })
+            desktop_path: path.to_path_buf(),
+        }))
     }
 
-    pub fn launch(&self) -> Result<(), gtk::glib::Error> {
+    pub fn launch(&self) -> Result<(), ApplicationLaunchError> {
         let context = gtk::gdk::Display::default().map(|display| display.app_launch_context());
-        self.app_info.launch(&[], context.as_ref())
+        self.app_info
+            .launch(&[], context.as_ref())
+            .map_err(|source| {
+                ApplicationLaunchError::new(self.name.clone(), self.desktop_path.clone(), source)
+            })
     }
 }
 
 pub struct Applications {
     items: Vec<Application>,
+    warnings: Vec<ApplicationLoadWarning>,
 }
 
 impl Applications {
     pub fn load() -> Self {
         let mut seen = HashSet::new();
-        let mut items = application_directories()
-            .into_iter()
-            .filter_map(|directory| fs::read_dir(directory).ok())
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.is_file())
-            .filter(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension == "desktop")
-            })
-            .filter(|path| {
-                path.file_name()
-                    .is_some_and(|name| seen.insert(name.to_os_string()))
-            })
-            .filter_map(|path| Application::from_desktop_file(&path))
-            .collect::<Vec<_>>();
+        let mut items = Vec::new();
+        let mut warnings = Vec::new();
+
+        for directory in application_directories() {
+            let entries = match fs::read_dir(&directory) {
+                Ok(entries) => entries,
+                Err(source) if source.kind() == io::ErrorKind::NotFound => continue,
+                Err(source) => {
+                    warnings.push(ApplicationLoadWarning::ReadDirectory {
+                        path: directory,
+                        source,
+                    });
+                    continue;
+                }
+            };
+
+            for entry in entries {
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    Err(source) => {
+                        warnings.push(ApplicationLoadWarning::ReadEntry {
+                            path: directory.clone(),
+                            source,
+                        });
+                        continue;
+                    }
+                };
+                let path = entry.path();
+                if path
+                    .extension()
+                    .is_none_or(|extension| extension != "desktop")
+                {
+                    continue;
+                }
+
+                match fs::metadata(&path) {
+                    Ok(metadata) if metadata.is_file() => {}
+                    Ok(_) => continue,
+                    Err(source) => {
+                        warnings.push(ApplicationLoadWarning::InspectDesktopFile { path, source });
+                        continue;
+                    }
+                }
+                if path
+                    .file_name()
+                    .is_none_or(|name| !seen.insert(name.to_os_string()))
+                {
+                    continue;
+                }
+
+                match Application::from_desktop_file(&path) {
+                    Ok(Some(application)) => items.push(application),
+                    Ok(None) => {}
+                    Err(error) => warnings.push(error.into()),
+                }
+            }
+        }
 
         items.sort_by_cached_key(|application| application.name.to_lowercase());
-        Self { items }
+        Self { items, warnings }
+    }
+
+    pub fn warnings(&self) -> &[ApplicationLoadWarning] {
+        &self.warnings
     }
 
     pub fn search(&self, query: &str) -> Vec<usize> {
