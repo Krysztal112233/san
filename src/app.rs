@@ -373,13 +373,18 @@ fn application_row(application: &Application) -> gtk::ListBoxRow {
     name.set_ellipsize(gtk::pango::EllipsizeMode::End);
     labels.append(&name);
 
-    if let Some(description) = &application.description {
-        let description = gtk::Label::new(Some(description));
-        description.set_halign(gtk::Align::Start);
-        description.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        description.add_css_class("dim-label");
-        labels.append(&description);
-    }
+    let description = match &application.description {
+        Some(description) => gtk::Label::new(Some(description)),
+        None => {
+            let label = gtk::Label::new(Some("No description"));
+            label.add_css_class("no-description");
+            label
+        }
+    };
+    description.set_halign(gtk::Align::Start);
+    description.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    description.add_css_class("dim-label");
+    labels.append(&description);
 
     content.append(&labels);
 

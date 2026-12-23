@@ -45,6 +45,10 @@
   color: @theme_selected_fg_color;
 }
 
+.no-description {
+  font-style: italic;
+}
+
 .error-label {
   color: @error_color;
 }
