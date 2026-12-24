@@ -152,13 +152,16 @@ impl Applications {
     }
 }
 
-/// Add bin directories alongside XDG data directories to the executable search path.
+/// Add configured paths and bin directories alongside XDG data directories to PATH.
 ///
 /// GDesktopAppInfo rejects desktop files when the program in Exec or TryExec cannot
 /// be found through PATH. Minimal session environments, such as systemd services,
 /// do not necessarily include the profile bin directories for their XDG data dirs.
-pub fn prepare_executable_search_path() {
-    let Some(path) = executable_search_path(env::var_os("PATH"), &data_directories()) else {
+/// Configured paths are appended before automatically discovered bin directories.
+pub fn prepare_executable_search_path(configured_paths: &[PathBuf]) {
+    let Some(path) =
+        executable_search_path(env::var_os("PATH"), configured_paths, &data_directories())
+    else {
         return;
     };
 
@@ -170,6 +173,7 @@ pub fn prepare_executable_search_path() {
 
 fn executable_search_path(
     existing: Option<OsString>,
+    configured_paths: &[PathBuf],
     data_directories: &[PathBuf],
 ) -> Option<OsString> {
     let mut paths: Vec<PathBuf> = existing
@@ -180,6 +184,15 @@ fn executable_search_path(
         .collect();
     let original_len = paths.len();
     let mut known: HashSet<PathBuf> = paths.iter().cloned().collect();
+
+    for directory in configured_paths
+        .iter()
+        .filter(|directory| !directory.as_os_str().is_empty())
+    {
+        if known.insert(directory.clone()) {
+            paths.push(directory.clone());
+        }
+    }
 
     for bin_directory in data_directories
         .iter()
@@ -239,7 +252,7 @@ mod tests {
     use super::{executable_search_path, matches_query};
 
     #[test]
-    fn adds_existing_data_bin_directories_to_path() {
+    fn orders_configured_and_automatic_bin_directories() {
         let root = env::temp_dir().join(format!("san-path-test-{}", std::process::id()));
         let data_directory = root.join("share");
         let bin_directory = data_directory.with_file_name("bin");
@@ -247,8 +260,10 @@ mod tests {
         fs::create_dir_all(&bin_directory).unwrap();
         fs::create_dir_all(root.join("without-bin")).unwrap();
 
+        let configured_directory = root.join("configured-bin");
         let path = executable_search_path(
             Some(OsStr::new("/first").to_os_string()),
+            std::slice::from_ref(&configured_directory),
             &[
                 data_directory.clone(),
                 data_directory.clone(),
@@ -256,12 +271,18 @@ mod tests {
             ],
         )
         .unwrap();
-        let expected = env::join_paths([PathBuf::from("/first"), bin_directory.clone()]).unwrap();
+        let expected = env::join_paths([
+            PathBuf::from("/first"),
+            configured_directory,
+            bin_directory.clone(),
+        ])
+        .unwrap();
         assert_eq!(path, expected);
 
         assert!(
             executable_search_path(
                 Some(bin_directory.into_os_string()),
+                &[],
                 std::slice::from_ref(&data_directory),
             )
             .is_none()

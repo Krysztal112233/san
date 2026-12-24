@@ -37,6 +37,14 @@ impl Renderer {
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub renderer: Renderer,
+    pub applications: ApplicationsConfig,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ApplicationsConfig {
+    /// Additional executable search paths, before automatically discovered paths.
+    pub executable_search_path: Vec<PathBuf>,
 }
 
 pub fn load(explicit_path: Option<&Path>) -> Result<Config, ConfigError> {
@@ -152,6 +160,21 @@ mod tests {
             let config = parse_config(&format!("renderer = \"{value}\"")).unwrap();
             assert_eq!(config.renderer, expected);
         }
+    }
+
+    #[test]
+    fn parses_additional_executable_search_paths() {
+        let config = parse_config(
+            "[applications]\nexecutable_search_path = [\"/nix/store/apps/bin\", \"/opt/bin\"]",
+        )
+        .unwrap();
+        assert_eq!(
+            config.applications.executable_search_path,
+            [
+                PathBuf::from("/nix/store/apps/bin"),
+                PathBuf::from("/opt/bin"),
+            ]
+        );
     }
 
     #[test]

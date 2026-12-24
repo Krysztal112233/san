@@ -34,7 +34,7 @@ fn main() {
         }
     };
     config::apply_renderer(&config);
-    prepare_executable_search_path();
+    prepare_executable_search_path(&config.applications.executable_search_path);
 
     if matches!(cli.command, Some(Command::Close)) {
         match has_primary_instance() {
