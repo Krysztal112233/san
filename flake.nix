@@ -57,6 +57,8 @@
               pkgs.adwaita-icon-theme
               pkgs.gtk4
               pkgs.gtk4-layer-shell
+              pkgs.gsettings-desktop-schemas
+              pkgs.libadwaita
             ];
             meta.mainProgram = "san";
           };
@@ -70,6 +72,9 @@
         in
         {
           default = pkgs.mkShell {
+            shellHook = ''
+              export XDG_DATA_DIRS="$GSETTINGS_SCHEMAS_PATH:$XDG_DATA_DIRS"
+            '';
             nativeBuildInputs = [
               (rustToolchainFor pkgs)
               pkgs.pkg-config
@@ -79,6 +84,8 @@
               pkgs.adwaita-icon-theme
               pkgs.gtk4
               pkgs.gtk4-layer-shell
+              pkgs.gsettings-desktop-schemas
+              pkgs.libadwaita
             ];
           };
         }

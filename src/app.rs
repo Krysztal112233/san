@@ -11,7 +11,8 @@ use std::{
 };
 
 use animation::{
-    DismissAction, animate_content_in, animate_content_out, animations_enabled, next_animation,
+    AnimationSlot, DismissAction, animate_content_in, animate_content_out, animations_enabled,
+    prewarm,
 };
 use gtk::prelude::*;
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
@@ -67,8 +68,8 @@ struct LauncherApp {
     has_shown: bool,
     layout: LauncherLayout,
     target_margin: Rc<Cell<i32>>,
-    animation_generation: Rc<Cell<u64>>,
-    scroll_animation_generation: Rc<Cell<u64>>,
+    animation: Rc<AnimationSlot>,
+    scroll_animation: Rc<AnimationSlot>,
     window: gtk::Window,
 }
 
@@ -86,7 +87,7 @@ enum LauncherMsg {
 impl LauncherApp {
     fn show(&mut self) {
         self.closing = false;
-        next_animation(&self.scroll_animation_generation);
+        self.scroll_animation.cancel();
 
         if self.prewarming {
             self.prewarming = false;
@@ -96,9 +97,9 @@ impl LauncherApp {
 
             let content = self.layout.content.clone();
             let window = self.window.clone();
-            let animation_generation = self.animation_generation.clone();
+            let animation = self.animation.clone();
             gtk::glib::idle_add_local_once(move || {
-                Self::prewarm(&content, &window, animation_generation);
+                prewarm(&content, &window, &animation);
             });
             return;
         }
@@ -127,26 +128,9 @@ impl LauncherApp {
     fn schedule_intro(&self) {
         let content = self.layout.content.clone();
         let target_margin = self.target_margin.clone();
-        let animation_generation = self.animation_generation.clone();
+        let animation = self.animation.clone();
         gtk::glib::idle_add_local_once(move || {
-            animate_content_in(&content, target_margin, animation_generation);
-        });
-    }
-
-    fn prewarm(content: &gtk::Box, window: &gtk::Window, animation_generation: Rc<Cell<u64>>) {
-        let animation = next_animation(&animation_generation);
-        let first_frame_pending = Cell::new(true);
-        let window = window.clone();
-        content.add_tick_callback(move |_, _| {
-            if animation_generation.get() != animation {
-                return gtk::glib::ControlFlow::Break;
-            }
-            if first_frame_pending.replace(false) {
-                return gtk::glib::ControlFlow::Continue;
-            }
-
-            window.set_visible(false);
-            gtk::glib::ControlFlow::Break
+            animate_content_in(&content, target_margin, &animation);
         });
     }
 
@@ -193,7 +177,7 @@ impl LauncherApp {
             return;
         }
         self.closing = true;
-        next_animation(&self.scroll_animation_generation);
+        self.scroll_animation.cancel();
 
         let action = if self.daemon {
             DismissAction::Hide
@@ -203,7 +187,7 @@ impl LauncherApp {
         animate_content_out(
             &self.layout.content,
             &self.window,
-            self.animation_generation.clone(),
+            &self.animation,
             action,
         );
     }
@@ -252,8 +236,8 @@ impl SimpleComponent for LauncherApp {
             has_shown: false,
             layout: LauncherLayout::new(),
             target_margin: target_margin.clone(),
-            animation_generation: Rc::new(Cell::new(0)),
-            scroll_animation_generation: Rc::new(Cell::new(0)),
+            animation: Rc::new(AnimationSlot::default()),
+            scroll_animation: Rc::new(AnimationSlot::default()),
             window: root.clone(),
         };
 
@@ -313,13 +297,13 @@ impl SimpleComponent for LauncherApp {
                     results.append(&application_row(application));
                 }
             }
-            next_animation(&model.scroll_animation_generation);
+            model.scroll_animation.cancel();
             results_scroll.vadjustment().set_value(0.0);
         }
 
         if let Some(row) = results.row_at_index(model.selected as i32) {
             results.select_row(Some(&row));
-            scroll_to_row(results_scroll, &row, &model.scroll_animation_generation);
+            scroll_to_row(results_scroll, &row, &model.scroll_animation);
         }
     }
 }

@@ -1,12 +1,37 @@
-use std::{cell::Cell, rc::Rc, time::Instant};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
-use gtk::prelude::*;
-use relm4::gtk;
+use relm4::{
+    adw::{self, prelude::*},
+    gtk,
+};
 
-const INTRO_DURATION_SECONDS: f64 = 0.16;
+const INTRO_DURATION_MS: u32 = 160;
 const INTRO_OFFSET: i32 = 12;
-const EXIT_DURATION_SECONDS: f64 = 0.12;
+const EXIT_DURATION_MS: u32 = 120;
 const EXIT_OFFSET: i32 = 8;
+const PREWARM_DURATION_MS: u32 = 50;
+
+#[derive(Default)]
+pub(super) struct AnimationSlot {
+    animation: RefCell<Option<adw::TimedAnimation>>,
+}
+
+impl AnimationSlot {
+    pub(super) fn start(&self, animation: adw::TimedAnimation) {
+        self.cancel();
+        self.animation.borrow_mut().replace(animation.clone());
+        animation.play();
+    }
+
+    pub(super) fn cancel(&self) {
+        if let Some(animation) = self.animation.borrow_mut().take() {
+            animation.pause();
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum DismissAction {
@@ -18,55 +43,50 @@ pub(super) fn animations_enabled() -> bool {
     gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations())
 }
 
-pub(super) fn next_animation(animation_generation: &Rc<Cell<u64>>) -> u64 {
-    let next = animation_generation.get().wrapping_add(1);
-    animation_generation.set(next);
-    next
-}
-
 pub(super) fn animate_content_in(
     content: &gtk::Box,
     target_margin: Rc<Cell<i32>>,
-    animation_generation: Rc<Cell<u64>>,
+    slot: &AnimationSlot,
 ) {
-    let animation = next_animation(&animation_generation);
+    slot.cancel();
     if !animations_enabled() {
         content.set_opacity(1.0);
         content.set_margin_top(target_margin.get());
         return;
     }
 
-    content.set_margin_top(target_margin.get() + INTRO_OFFSET);
-    let started_at = Instant::now();
-    content.add_tick_callback(move |content, _| {
-        if animation_generation.get() != animation {
-            return gtk::glib::ControlFlow::Break;
-        }
-
-        let progress =
-            (started_at.elapsed().as_secs_f64() / INTRO_DURATION_SECONDS).clamp(0.0, 1.0);
-        let eased = 1.0 - (1.0 - progress).powi(3);
-        let remaining = 1.0 - eased;
-
-        content.set_opacity(eased);
-        content
-            .set_margin_top(target_margin.get() + (remaining * INTRO_OFFSET as f64).round() as i32);
-
-        if progress >= 1.0 {
-            gtk::glib::ControlFlow::Break
-        } else {
-            gtk::glib::ControlFlow::Continue
+    let target = adw::CallbackAnimationTarget::new({
+        let content = content.clone();
+        move |progress| {
+            content.set_opacity(progress);
+            content.set_margin_top(
+                target_margin.get() + ((1.0 - progress) * INTRO_OFFSET as f64).round() as i32,
+            );
         }
     });
+    let animation = adw::TimedAnimation::new(content, 0.0, 1.0, INTRO_DURATION_MS, target);
+    configure_animation(&animation, adw::Easing::EaseOutCubic);
+    slot.start(animation);
+}
+
+pub(super) fn prewarm(content: &gtk::Box, window: &gtk::Window, slot: &AnimationSlot) {
+    let target = adw::PropertyAnimationTarget::new(content, "opacity");
+    let animation = adw::TimedAnimation::new(content, 0.0, 0.0, PREWARM_DURATION_MS, target);
+    animation.set_follow_enable_animations_setting(false);
+    let window = window.clone();
+    animation.connect_done(move |_| {
+        window.set_visible(false);
+    });
+    slot.start(animation);
 }
 
 pub(super) fn animate_content_out(
     content: &gtk::Box,
     window: &gtk::Window,
-    animation_generation: Rc<Cell<u64>>,
+    slot: &AnimationSlot,
     action: DismissAction,
 ) {
-    let animation = next_animation(&animation_generation);
+    slot.cancel();
     if !animations_enabled() {
         complete_dismiss(window, action);
         return;
@@ -74,25 +94,23 @@ pub(super) fn animate_content_out(
 
     let initial_opacity = content.opacity();
     let initial_margin = content.margin_top();
-    let started_at = Instant::now();
-    let window = window.clone();
-    content.add_tick_callback(move |content, _| {
-        if animation_generation.get() != animation {
-            return gtk::glib::ControlFlow::Break;
-        }
-
-        let progress = (started_at.elapsed().as_secs_f64() / EXIT_DURATION_SECONDS).clamp(0.0, 1.0);
-        let eased = progress * progress;
-        content.set_opacity(initial_opacity * (1.0 - progress));
-        content.set_margin_top(initial_margin + (eased * EXIT_OFFSET as f64).round() as i32);
-
-        if progress >= 1.0 {
-            complete_dismiss(&window, action);
-            gtk::glib::ControlFlow::Break
-        } else {
-            gtk::glib::ControlFlow::Continue
+    let target = adw::CallbackAnimationTarget::new({
+        let content = content.clone();
+        move |progress| {
+            content.set_opacity(initial_opacity * (1.0 - progress));
+            content.set_margin_top(initial_margin + (progress * EXIT_OFFSET as f64).round() as i32);
         }
     });
+    let animation = adw::TimedAnimation::new(content, 0.0, 1.0, EXIT_DURATION_MS, target);
+    configure_animation(&animation, adw::Easing::EaseInQuad);
+    let window = window.clone();
+    animation.connect_done(move |_| complete_dismiss(&window, action));
+    slot.start(animation);
+}
+
+fn configure_animation(animation: &adw::TimedAnimation, easing: adw::Easing) {
+    animation.set_easing(easing);
+    animation.set_follow_enable_animations_setting(true);
 }
 
 fn complete_dismiss(window: &gtk::Window, action: DismissAction) {
