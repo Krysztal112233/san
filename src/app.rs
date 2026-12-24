@@ -28,6 +28,7 @@ use window::{configure_layer_shell, content_margin, load_css};
 use crate::{
     applications::Applications,
     cli::{APPLICATION_ID, Cli, Command},
+    error::AppError,
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
@@ -240,8 +241,8 @@ impl LauncherApp {
             match application.launch() {
                 Ok(()) => self.dismiss(),
                 Err(error) => {
-                    error!(error = %error, "application launch failed");
                     self.status = format!("无法启动 {}：{}", application.name, error.glib_error());
+                    error!(error = %AppError::from(error), "application launch failed");
                 }
             }
         }

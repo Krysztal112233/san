@@ -5,7 +5,8 @@ use figment2::{
     providers::{Format, Toml},
 };
 use serde::Deserialize;
-use thiserror::Error;
+
+pub use crate::error::ConfigError;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,21 +33,6 @@ impl Renderer {
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub renderer: Renderer,
-}
-
-#[derive(Debug, Error)]
-#[error("failed to load configuration: {source}")]
-pub struct ConfigError {
-    #[source]
-    source: Box<figment2::Error>,
-}
-
-impl From<figment2::Error> for ConfigError {
-    fn from(source: figment2::Error) -> Self {
-        Self {
-            source: Box::new(source),
-        }
-    }
 }
 
 pub fn load() -> Result<Config, ConfigError> {
@@ -141,7 +127,7 @@ mod tests {
     fn rejects_invalid_renderer() {
         assert!(matches!(
             parse_config("renderer = \"software\""),
-            Err(ConfigError { .. })
+            Err(ConfigError::Load { .. })
         ));
     }
 
@@ -149,7 +135,7 @@ mod tests {
     fn rejects_unknown_fields() {
         assert!(matches!(
             parse_config("renderer = \"gl\"\nunknown = true"),
-            Err(ConfigError { .. })
+            Err(ConfigError::Load { .. })
         ));
     }
 

@@ -2,10 +2,12 @@ mod app;
 mod applications;
 mod cli;
 mod config;
+mod error;
 
 use applications::Applications;
 use clap::{CommandFactory, Parser};
 use cli::{Cli, Command, has_primary_instance};
+use error::AppError;
 use tracing::warn;
 use tracing_subscriber::EnvFilter;
 
@@ -27,7 +29,7 @@ fn main() {
     let config = match config::load() {
         Ok(config) => config,
         Err(error) => {
-            warn!(error = %error, "configuration loading warning");
+            warn!(error = %AppError::from(error), "configuration loading warning");
             config::Config::default()
         }
     };
@@ -38,7 +40,10 @@ fn main() {
             Ok(false) => return,
             Ok(true) => {}
             Err(error) => {
-                warn!(error = %error, "failed to query running launcher instance");
+                warn!(
+                    error = %AppError::from(error),
+                    "failed to query running launcher instance"
+                );
             }
         }
     }

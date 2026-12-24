@@ -1,5 +1,3 @@
-mod error;
-
 use std::{
     collections::HashSet,
     env, fs, io,
@@ -9,7 +7,7 @@ use std::{
 use gio_unix::prelude::*;
 use relm4::gtk::{self, gdk::prelude::*, gio};
 
-pub use error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
+pub use crate::error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
 
 const MAX_RESULTS: usize = 50;
 

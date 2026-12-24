@@ -7,6 +7,35 @@ use relm4::gtk::glib;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
+pub enum AppError {
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+
+    #[error(transparent)]
+    ApplicationLaunch(#[from] ApplicationLaunchError),
+
+    #[error(transparent)]
+    PrimaryInstance(#[from] glib::Error),
+}
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("failed to load configuration: {source}")]
+    Load {
+        #[source]
+        source: Box<figment2::Error>,
+    },
+}
+
+impl From<figment2::Error> for ConfigError {
+    fn from(source: figment2::Error) -> Self {
+        Self::Load {
+            source: Box::new(source),
+        }
+    }
+}
+
+#[derive(Debug, Error)]
 pub enum ApplicationLoadWarning {
     #[error(
         "failed to read application directory {path}: {source}",
@@ -49,7 +78,7 @@ pub struct DesktopFileError {
 }
 
 impl DesktopFileError {
-    pub(super) fn new(path: &Path) -> Self {
+    pub(crate) fn new(path: &Path) -> Self {
         Self {
             path: path.to_path_buf(),
         }
@@ -69,7 +98,7 @@ pub struct ApplicationLaunchError {
 }
 
 impl ApplicationLaunchError {
-    pub(super) fn new(name: String, path: PathBuf, source: glib::Error) -> Self {
+    pub(crate) fn new(name: String, path: PathBuf, source: glib::Error) -> Self {
         Self { name, path, source }
     }
 
