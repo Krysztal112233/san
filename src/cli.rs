@@ -1,7 +1,7 @@
 use clap::{CommandFactory, Parser, Subcommand};
 use relm4::gtk::{gio, glib};
 
-pub const APPLICATION_ID: &str = "io.github.krysztal112233.san";
+pub const APPLICATION_ID: &str = "dev.krysztal.san";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Subcommand)]
 pub enum Command {
