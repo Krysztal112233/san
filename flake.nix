@@ -31,6 +31,13 @@
             "rust-analyzer"
           ];
         };
+      buildInputsFor = pkgs: [
+        pkgs.adwaita-icon-theme
+        pkgs.gtk4
+        pkgs.gtk4-layer-shell
+        pkgs.gsettings-desktop-schemas
+        pkgs.libadwaita
+      ];
     in
     {
       packages = forEachSystem (
@@ -53,13 +60,7 @@
               pkgs.pkg-config
               pkgs.wrapGAppsHook4
             ];
-            buildInputs = [
-              pkgs.adwaita-icon-theme
-              pkgs.gtk4
-              pkgs.gtk4-layer-shell
-              pkgs.gsettings-desktop-schemas
-              pkgs.libadwaita
-            ];
+            buildInputs = buildInputsFor pkgs;
             meta.mainProgram = "san";
           };
         }
@@ -80,13 +81,7 @@
               pkgs.pkg-config
               pkgs.wrapGAppsHook4
             ];
-            buildInputs = [
-              pkgs.adwaita-icon-theme
-              pkgs.gtk4
-              pkgs.gtk4-layer-shell
-              pkgs.gsettings-desktop-schemas
-              pkgs.libadwaita
-            ];
+            buildInputs = buildInputsFor pkgs;
           };
         }
       );
