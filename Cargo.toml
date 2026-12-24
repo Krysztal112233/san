@@ -13,6 +13,7 @@ relm4 = { version = "0.11", features = ["gnome_44", "libadwaita"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2.0"
 tracing = "0.1"
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
 
 [dependencies.tracing-subscriber]
 version = "0.3"

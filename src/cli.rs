@@ -1,7 +1,6 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use clap::{CommandFactory, Parser, Subcommand};
-use relm4::gtk::{gio, glib};
 
 pub const APPLICATION_ID: &str = "dev.krysztal.san";
 
@@ -45,22 +44,17 @@ impl Cli {
     }
 }
 
-pub fn has_primary_instance() -> Result<bool, glib::Error> {
-    let connection = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)?;
-    let parameters = glib::Variant::from((APPLICATION_ID,));
-    let reply = connection.call_sync(
-        Some("org.freedesktop.DBus"),
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "NameHasOwner",
-        Some(&parameters),
-        None,
-        gio::DBusCallFlags::NONE,
-        1_000,
-        None::<&gio::Cancellable>,
-    )?;
-    let (has_owner,) = reply.get::<(bool,)>().ok_or_else(|| {
-        glib::Error::new(gio::DBusError::Failed, "unexpected NameHasOwner response")
-    })?;
-    Ok(has_owner)
+pub fn has_primary_instance() -> Result<bool, zbus::Error> {
+    zbus::block_on(async {
+        let connection = zbus::connection::Builder::session()
+            .method_timeout(Duration::from_secs(1))
+            .build()
+            .await?;
+        let proxy = zbus::fdo::DBusProxy::new(&connection).await?;
+        let has_owner = proxy
+            .name_has_owner(zbus::names::BusName::from_static_str(APPLICATION_ID)?)
+            .await?;
+
+        Ok(has_owner)
+    })
 }

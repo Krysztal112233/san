@@ -15,7 +15,7 @@ pub enum AppError {
     ApplicationLaunch(#[from] ApplicationLaunchError),
 
     #[error(transparent)]
-    PrimaryInstance(#[from] glib::Error),
+    PrimaryInstance(#[from] zbus::Error),
 }
 
 #[derive(Debug, Error)]
