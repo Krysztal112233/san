@@ -14,6 +14,8 @@ use animation::{
     AnimationSlot, DismissAction, animate_content_in, animate_content_out, animations_enabled,
     prewarm,
 };
+use clap::{CommandFactory, Parser};
+use gtk::gio::prelude::ApplicationCommandLineExt;
 use gtk::prelude::*;
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use layout::LauncherLayout;
@@ -23,15 +25,19 @@ use scrolling::scroll_to_row;
 use tracing::{error, warn};
 use window::{configure_layer_shell, content_margin, load_css};
 
-use crate::applications::Applications;
+use crate::{
+    applications::Applications,
+    cli::{APPLICATION_ID, Cli, Command},
+};
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
 
-pub fn run(applications: Applications, daemon: bool) {
+pub fn run(applications: Applications, cli: Cli) {
     let activation_sender = ActivationSender::default();
-    let app = RelmApp::new("io.github.krysztal112233.san")
+    let app = RelmApp::new(APPLICATION_ID)
         .visible_on_activate(false)
-        .with_args(vec!["san".to_string()]);
+        .with_args(std::env::args().collect::<Vec<_>>());
+    relm4::main_application().set_flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE);
 
     relm4::main_application().connect_activate({
         let activation_sender = activation_sender.clone();
@@ -42,9 +48,43 @@ pub fn run(applications: Applications, daemon: bool) {
         }
     });
 
+    relm4::main_application().connect_command_line({
+        let activation_sender = activation_sender.clone();
+        move |_, command_line| {
+            let cli = match Cli::try_parse_from(command_line.arguments()).and_then(Cli::validate) {
+                Ok(cli) => cli,
+                Err(error) => {
+                    command_line.printerr_literal(&error.to_string());
+                    return gtk::glib::ExitCode::FAILURE;
+                }
+            };
+            let activation_sender = activation_sender.borrow();
+            let Some(sender) = activation_sender.as_ref() else {
+                return gtk::glib::ExitCode::FAILURE;
+            };
+
+            if cli.daemon {
+                if !command_line.is_remote() {
+                    sender.input(LauncherMsg::Prewarm);
+                }
+            } else {
+                match cli.command {
+                    Some(Command::Open) => sender.input(LauncherMsg::Show),
+                    Some(Command::Close) => sender.input(LauncherMsg::Dismiss),
+                    Some(Command::Toggle) => sender.input(LauncherMsg::Toggle),
+                    None => {
+                        let help = Cli::command().render_help().to_string();
+                        command_line.print_literal(&help);
+                    }
+                }
+            }
+            gtk::glib::ExitCode::SUCCESS
+        }
+    });
+
     app.run::<LauncherApp>(LauncherInit {
         applications,
-        daemon,
+        daemon: cli.daemon,
         activation_sender,
     });
 }
@@ -64,7 +104,6 @@ struct LauncherApp {
     status: String,
     closing: bool,
     daemon: bool,
-    prewarming: bool,
     has_shown: bool,
     layout: LauncherLayout,
     target_margin: Rc<Cell<i32>>,
@@ -75,7 +114,9 @@ struct LauncherApp {
 
 #[derive(Debug)]
 enum LauncherMsg {
+    Prewarm,
     Show,
+    Toggle,
     QueryChanged(String),
     SelectNext,
     SelectPrevious,
@@ -88,21 +129,6 @@ impl LauncherApp {
     fn show(&mut self) {
         self.closing = false;
         self.scroll_animation.cancel();
-
-        if self.prewarming {
-            self.prewarming = false;
-            self.window.set_keyboard_mode(KeyboardMode::None);
-            self.layout.content.set_opacity(0.0);
-            self.window.set_visible(true);
-
-            let content = self.layout.content.clone();
-            let window = self.window.clone();
-            let animation = self.content_animation.clone();
-            gtk::glib::idle_add_local_once(move || {
-                prewarm(&content, &window, &animation);
-            });
-            return;
-        }
 
         self.window.set_keyboard_mode(KeyboardMode::Exclusive);
         self.window.set_visible(true);
@@ -123,6 +149,33 @@ impl LauncherApp {
 
         self.layout.content.set_opacity(0.0);
         self.schedule_intro();
+    }
+
+    fn prewarm_window(&mut self) {
+        self.window.set_keyboard_mode(KeyboardMode::None);
+        self.layout.content.set_opacity(0.0);
+        self.window.set_visible(true);
+
+        let content = self.layout.content.clone();
+        let window = self.window.clone();
+        let animation = self.content_animation.clone();
+        gtk::glib::idle_add_local_once(move || {
+            prewarm(&content, &window, &animation);
+        });
+    }
+
+    fn toggle(&mut self) {
+        if self.has_shown && self.window.is_visible() && !self.closing {
+            self.close();
+        } else {
+            self.show();
+        }
+    }
+
+    fn close(&mut self) {
+        if self.window.is_visible() || self.closing {
+            self.dismiss();
+        }
     }
 
     fn schedule_intro(&self) {
@@ -232,7 +285,6 @@ impl SimpleComponent for LauncherApp {
             status: String::new(),
             closing: false,
             daemon,
-            prewarming: daemon,
             has_shown: false,
             layout: LauncherLayout::new(),
             target_margin: target_margin.clone(),
@@ -264,7 +316,9 @@ impl SimpleComponent for LauncherApp {
 
     fn update(&mut self, message: Self::Input, _sender: ComponentSender<Self>) {
         match message {
+            LauncherMsg::Prewarm => self.prewarm_window(),
             LauncherMsg::Show => self.show(),
+            LauncherMsg::Toggle => self.toggle(),
             _ if self.closing => {}
             LauncherMsg::QueryChanged(query) => {
                 self.query = query;
@@ -275,7 +329,7 @@ impl SimpleComponent for LauncherApp {
             LauncherMsg::SelectPrevious => self.select_previous(),
             LauncherMsg::ActivateSelected => self.activate(self.selected),
             LauncherMsg::Activate(index) => self.activate(index),
-            LauncherMsg::Dismiss => self.dismiss(),
+            LauncherMsg::Dismiss => self.close(),
         }
     }
 

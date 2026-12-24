@@ -894,6 +894,7 @@ name = "san"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "gio",
  "gio-unix",
  "gtk4-layer-shell",
  "relm4",
