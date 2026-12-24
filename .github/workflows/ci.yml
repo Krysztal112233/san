@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Cache Nix builds
+        uses: DeterminateSystems/magic-nix-cache-action@main
+        with:
+          diagnostic-endpoint: ""
+          use-flakehub: false
+
+      - name: Check Rust code
+        run: nix develop --command sh -c 'cargo fmt --all -- --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked'
+
+      - name: Check flake
+        run: nix flake check --no-write-lock-file
+
+      - name: Build package
+        run: nix build --no-write-lock-file
