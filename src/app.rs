@@ -123,6 +123,7 @@ enum LauncherMsg {
     ActivateSelected,
     Activate(usize),
     Dismiss,
+    WindowHidden,
 }
 
 impl LauncherApp {
@@ -185,6 +186,27 @@ impl LauncherApp {
         gtk::glib::idle_add_local_once(move || {
             animate_content_in(&content, target_margin, &animation);
         });
+    }
+
+    fn reset_hidden(&mut self) {
+        if !self.daemon {
+            return;
+        }
+
+        let results = &self.layout.results.list;
+        while let Some(row) = results.row_at_index(0) {
+            results.remove(&row);
+        }
+
+        self.query.clear();
+        self.results.clear();
+        self.results_dirty.set(true);
+        self.selected = 0;
+        self.status.clear();
+        self.closing = false;
+        self.content_animation.cancel();
+        self.scroll_animation.cancel();
+        trim_heap();
     }
 
     fn refresh_results(&mut self) {
@@ -300,6 +322,13 @@ impl SimpleComponent for LauncherApp {
         }
         input::connect(&model.layout, &root, &sender);
 
+        let hidden_sender = sender.clone();
+        root.connect_visible_notify(move |window| {
+            if !window.is_visible() {
+                hidden_sender.input(LauncherMsg::WindowHidden);
+            }
+        });
+
         // Layer-shell configures the surface after map; track the actual allocation.
         let content = model.layout.content.clone();
         let size_probe = window::attach_content(&root, &content);
@@ -319,6 +348,7 @@ impl SimpleComponent for LauncherApp {
             LauncherMsg::Prewarm => self.prewarm_window(),
             LauncherMsg::Show => self.show(),
             LauncherMsg::Toggle => self.toggle(),
+            LauncherMsg::WindowHidden => self.reset_hidden(),
             _ if self.closing => {}
             LauncherMsg::QueryChanged(query) => {
                 self.query = query;
@@ -361,3 +391,18 @@ impl SimpleComponent for LauncherApp {
         }
     }
 }
+
+#[cfg(target_env = "gnu")]
+fn trim_heap() {
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+
+    // SAFETY: malloc_trim is provided by glibc; pad 0 releases free heap pages without touching live data.
+    unsafe {
+        let _ = malloc_trim(0);
+    }
+}
+
+#[cfg(not(target_env = "gnu"))]
+fn trim_heap() {}
