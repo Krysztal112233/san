@@ -4,7 +4,7 @@ mod cli;
 mod config;
 mod error;
 
-use applications::Applications;
+use applications::{Applications, prepare_executable_search_path};
 use clap::{CommandFactory, Parser};
 use cli::{Cli, Command, has_primary_instance};
 use error::AppError;
@@ -34,6 +34,7 @@ fn main() {
         }
     };
     config::apply_renderer(&config);
+    prepare_executable_search_path();
 
     if matches!(cli.command, Some(Command::Close)) {
         match has_primary_instance() {

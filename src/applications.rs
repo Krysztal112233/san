@@ -1,6 +1,8 @@
 use std::{
     collections::HashSet,
-    env, fs, io,
+    env,
+    ffi::OsString,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -150,7 +152,52 @@ impl Applications {
     }
 }
 
-fn application_directories() -> Vec<PathBuf> {
+/// Add bin directories alongside XDG data directories to the executable search path.
+///
+/// GDesktopAppInfo rejects desktop files when the program in Exec or TryExec cannot
+/// be found through PATH. Minimal session environments, such as systemd services,
+/// do not necessarily include the profile bin directories for their XDG data dirs.
+pub fn prepare_executable_search_path() {
+    let Some(path) = executable_search_path(env::var_os("PATH"), &data_directories()) else {
+        return;
+    };
+
+    // SAFETY: called from main before GTK/GIO initialization and worker threads start.
+    unsafe {
+        env::set_var("PATH", path);
+    }
+}
+
+fn executable_search_path(
+    existing: Option<OsString>,
+    data_directories: &[PathBuf],
+) -> Option<OsString> {
+    let mut paths: Vec<PathBuf> = existing
+        .as_deref()
+        .map(env::split_paths)
+        .into_iter()
+        .flatten()
+        .collect();
+    let original_len = paths.len();
+    let mut known: HashSet<PathBuf> = paths.iter().cloned().collect();
+
+    for bin_directory in data_directories
+        .iter()
+        .map(|directory| directory.with_file_name("bin"))
+        .filter(|directory| directory.is_dir())
+    {
+        if known.insert(bin_directory.clone()) {
+            paths.push(bin_directory);
+        }
+    }
+
+    if paths.len() == original_len {
+        return None;
+    }
+    env::join_paths(paths).ok()
+}
+
+fn data_directories() -> Vec<PathBuf> {
     let user_data_dir = env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| {
         env::var_os("HOME")
             .map(PathBuf::from)
@@ -169,6 +216,12 @@ fn application_directories() -> Vec<PathBuf> {
         .into_iter()
         .chain(system_data_dirs)
         .filter(|path| !path.as_os_str().is_empty())
+        .collect()
+}
+
+fn application_directories() -> Vec<PathBuf> {
+    data_directories()
+        .into_iter()
         .map(|directory| directory.join("applications"))
         .collect()
 }
@@ -181,7 +234,40 @@ fn matches_query(search_text: &str, query: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::matches_query;
+    use std::{env, ffi::OsStr, fs, path::PathBuf};
+
+    use super::{executable_search_path, matches_query};
+
+    #[test]
+    fn adds_existing_data_bin_directories_to_path() {
+        let root = env::temp_dir().join(format!("san-path-test-{}", std::process::id()));
+        let data_directory = root.join("share");
+        let bin_directory = data_directory.with_file_name("bin");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&bin_directory).unwrap();
+        fs::create_dir_all(root.join("without-bin")).unwrap();
+
+        let path = executable_search_path(
+            Some(OsStr::new("/first").to_os_string()),
+            &[
+                data_directory.clone(),
+                data_directory.clone(),
+                root.join("without-bin"),
+            ],
+        )
+        .unwrap();
+        let expected = env::join_paths([PathBuf::from("/first"), bin_directory.clone()]).unwrap();
+        assert_eq!(path, expected);
+
+        assert!(
+            executable_search_path(
+                Some(bin_directory.into_os_string()),
+                std::slice::from_ref(&data_directory),
+            )
+            .is_none()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn empty_query_matches_everything() {
