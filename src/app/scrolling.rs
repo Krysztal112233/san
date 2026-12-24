@@ -3,7 +3,7 @@ use relm4::{
     gtk,
 };
 
-use super::animation::{AnimationSlot, animations_enabled};
+use super::animation::{AnimationSlot, animations_enabled, configure_animation};
 
 const SCROLL_PADDING: f64 = 8.0;
 const SCROLL_DURATION_MS: u32 = 140;
@@ -44,7 +44,6 @@ pub(super) fn scroll_to_row(
     let target_property = adw::PropertyAnimationTarget::new(&adjustment, "value");
     let animation =
         adw::TimedAnimation::new(scrolled, start, target, SCROLL_DURATION_MS, target_property);
-    animation.set_easing(adw::Easing::EaseOutCubic);
-    animation.set_follow_enable_animations_setting(true);
+    configure_animation(&animation, adw::Easing::EaseOutCubic);
     slot.start(animation);
 }

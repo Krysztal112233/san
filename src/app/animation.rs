@@ -108,7 +108,7 @@ pub(super) fn animate_content_out(
     slot.start(animation);
 }
 
-fn configure_animation(animation: &adw::TimedAnimation, easing: adw::Easing) {
+pub(super) fn configure_animation(animation: &adw::TimedAnimation, easing: adw::Easing) {
     animation.set_easing(easing);
     animation.set_follow_enable_animations_setting(true);
 }

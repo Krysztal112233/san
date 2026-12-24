@@ -68,7 +68,7 @@ struct LauncherApp {
     has_shown: bool,
     layout: LauncherLayout,
     target_margin: Rc<Cell<i32>>,
-    animation: Rc<AnimationSlot>,
+    content_animation: Rc<AnimationSlot>,
     scroll_animation: Rc<AnimationSlot>,
     window: gtk::Window,
 }
@@ -97,7 +97,7 @@ impl LauncherApp {
 
             let content = self.layout.content.clone();
             let window = self.window.clone();
-            let animation = self.animation.clone();
+            let animation = self.content_animation.clone();
             gtk::glib::idle_add_local_once(move || {
                 prewarm(&content, &window, &animation);
             });
@@ -128,7 +128,7 @@ impl LauncherApp {
     fn schedule_intro(&self) {
         let content = self.layout.content.clone();
         let target_margin = self.target_margin.clone();
-        let animation = self.animation.clone();
+        let animation = self.content_animation.clone();
         gtk::glib::idle_add_local_once(move || {
             animate_content_in(&content, target_margin, &animation);
         });
@@ -187,7 +187,7 @@ impl LauncherApp {
         animate_content_out(
             &self.layout.content,
             &self.window,
-            &self.animation,
+            &self.content_animation,
             action,
         );
     }
@@ -236,7 +236,7 @@ impl SimpleComponent for LauncherApp {
             has_shown: false,
             layout: LauncherLayout::new(),
             target_margin: target_margin.clone(),
-            animation: Rc::new(AnimationSlot::default()),
+            content_animation: Rc::new(AnimationSlot::default()),
             scroll_animation: Rc::new(AnimationSlot::default()),
             window: root.clone(),
         };
