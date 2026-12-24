@@ -5,21 +5,53 @@ mod row;
 mod scrolling;
 mod window;
 
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
-use animation::{animate_content_in, animate_content_out, animations_enabled, next_animation};
+use animation::{
+    DismissAction, animate_content_in, animate_content_out, animations_enabled, next_animation,
+};
 use gtk::prelude::*;
+use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
 use row::application_row;
 use scrolling::scroll_to_row;
-use tracing::error;
+use tracing::{error, warn};
 use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::applications::Applications;
 
-pub fn run(applications: Applications) {
-    RelmApp::new("io.github.krysztal112233.san").run::<LauncherApp>(applications);
+type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
+
+pub fn run(applications: Applications, daemon: bool) {
+    let activation_sender = ActivationSender::default();
+    let app = RelmApp::new("io.github.krysztal112233.san")
+        .visible_on_activate(false)
+        .with_args(vec!["san".to_string()]);
+
+    relm4::main_application().connect_activate({
+        let activation_sender = activation_sender.clone();
+        move |_| {
+            if let Some(sender) = activation_sender.borrow().as_ref() {
+                sender.input(LauncherMsg::Show);
+            }
+        }
+    });
+
+    app.run::<LauncherApp>(LauncherInit {
+        applications,
+        daemon,
+        activation_sender,
+    });
+}
+
+struct LauncherInit {
+    applications: Applications,
+    daemon: bool,
+    activation_sender: ActivationSender,
 }
 
 struct LauncherApp {
@@ -30,7 +62,11 @@ struct LauncherApp {
     selected: usize,
     status: String,
     closing: bool,
+    daemon: bool,
+    prewarming: bool,
+    has_shown: bool,
     layout: LauncherLayout,
+    target_margin: Rc<Cell<i32>>,
     animation_generation: Rc<Cell<u64>>,
     scroll_animation_generation: Rc<Cell<u64>>,
     window: gtk::Window,
@@ -38,6 +74,7 @@ struct LauncherApp {
 
 #[derive(Debug)]
 enum LauncherMsg {
+    Show,
     QueryChanged(String),
     SelectNext,
     SelectPrevious,
@@ -47,6 +84,72 @@ enum LauncherMsg {
 }
 
 impl LauncherApp {
+    fn show(&mut self) {
+        self.closing = false;
+        next_animation(&self.scroll_animation_generation);
+
+        if self.prewarming {
+            self.prewarming = false;
+            self.window.set_keyboard_mode(KeyboardMode::None);
+            self.layout.content.set_opacity(0.0);
+            self.window.set_visible(true);
+
+            let content = self.layout.content.clone();
+            let window = self.window.clone();
+            let animation_generation = self.animation_generation.clone();
+            gtk::glib::idle_add_local_once(move || {
+                Self::prewarm(&content, &window, animation_generation);
+            });
+            return;
+        }
+
+        self.window.set_keyboard_mode(KeyboardMode::Exclusive);
+        self.window.set_visible(true);
+
+        if self.has_shown {
+            self.applications = Applications::load();
+            for warning in self.applications.warnings() {
+                warn!(error = %warning, "application loading warning");
+            }
+        } else {
+            self.has_shown = true;
+        }
+
+        self.query.clear();
+        self.status.clear();
+        self.layout.search.entry.set_text("");
+        self.refresh_results();
+
+        self.layout.content.set_opacity(0.0);
+        self.schedule_intro();
+    }
+
+    fn schedule_intro(&self) {
+        let content = self.layout.content.clone();
+        let target_margin = self.target_margin.clone();
+        let animation_generation = self.animation_generation.clone();
+        gtk::glib::idle_add_local_once(move || {
+            animate_content_in(&content, target_margin, animation_generation);
+        });
+    }
+
+    fn prewarm(content: &gtk::Box, window: &gtk::Window, animation_generation: Rc<Cell<u64>>) {
+        let animation = next_animation(&animation_generation);
+        let first_frame_pending = Cell::new(true);
+        let window = window.clone();
+        content.add_tick_callback(move |_, _| {
+            if animation_generation.get() != animation {
+                return gtk::glib::ControlFlow::Break;
+            }
+            if first_frame_pending.replace(false) {
+                return gtk::glib::ControlFlow::Continue;
+            }
+
+            window.set_visible(false);
+            gtk::glib::ControlFlow::Break
+        });
+    }
+
     fn refresh_results(&mut self) {
         self.results = if self.query.trim().is_empty() {
             Vec::new()
@@ -91,17 +194,24 @@ impl LauncherApp {
         }
         self.closing = true;
         next_animation(&self.scroll_animation_generation);
+
+        let action = if self.daemon {
+            DismissAction::Hide
+        } else {
+            DismissAction::Close
+        };
         animate_content_out(
             &self.layout.content,
             &self.window,
             self.animation_generation.clone(),
+            action,
         );
     }
 }
 
 #[relm4::component]
 impl SimpleComponent for LauncherApp {
-    type Init = Applications;
+    type Init = LauncherInit;
     type Input = LauncherMsg;
     type Output = ();
 
@@ -114,14 +224,21 @@ impl SimpleComponent for LauncherApp {
     }
 
     fn init(
-        applications: Self::Init,
+        init: Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        let LauncherInit {
+            applications,
+            daemon,
+            activation_sender,
+        } = init;
+        activation_sender.replace(Some(sender.clone()));
+
         configure_layer_shell(&root);
         load_css();
 
-        let animation_generation = Rc::new(Cell::new(0));
+        let target_margin = Rc::new(Cell::new(0));
         let model = Self {
             applications,
             query: String::new(),
@@ -130,8 +247,12 @@ impl SimpleComponent for LauncherApp {
             selected: 0,
             status: String::new(),
             closing: false,
+            daemon,
+            prewarming: daemon,
+            has_shown: false,
             layout: LauncherLayout::new(),
-            animation_generation: animation_generation.clone(),
+            target_margin: target_margin.clone(),
+            animation_generation: Rc::new(Cell::new(0)),
             scroll_animation_generation: Rc::new(Cell::new(0)),
             window: root.clone(),
         };
@@ -146,33 +267,21 @@ impl SimpleComponent for LauncherApp {
         // Layer-shell configures the surface after map; track the actual allocation.
         let content = model.layout.content.clone();
         let size_probe = window::attach_content(&root, &content);
-        let target_margin = Rc::new(Cell::new(0));
-        let reveal_started = Rc::new(Cell::new(false));
         size_probe.connect_resize(move |_, _width, height| {
             let Some(margin) = content_margin(height) else {
                 return;
             };
             target_margin.set(margin);
-            if reveal_started.replace(true) {
-                content.set_margin_top(margin);
-            } else {
-                animate_content_in(
-                    &content,
-                    target_margin.clone(),
-                    animation_generation.clone(),
-                );
-            }
+            content.set_margin_top(margin);
         });
 
         ComponentParts { model, widgets }
     }
 
     fn update(&mut self, message: Self::Input, _sender: ComponentSender<Self>) {
-        if self.closing {
-            return;
-        }
-
         match message {
+            LauncherMsg::Show => self.show(),
+            _ if self.closing => {}
             LauncherMsg::QueryChanged(query) => {
                 self.query = query;
                 self.status.clear();

@@ -8,6 +8,12 @@ const INTRO_OFFSET: i32 = 12;
 const EXIT_DURATION_SECONDS: f64 = 0.12;
 const EXIT_OFFSET: i32 = 8;
 
+#[derive(Clone, Copy)]
+pub(super) enum DismissAction {
+    Close,
+    Hide,
+}
+
 pub(super) fn animations_enabled() -> bool {
     gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations())
 }
@@ -58,10 +64,11 @@ pub(super) fn animate_content_out(
     content: &gtk::Box,
     window: &gtk::Window,
     animation_generation: Rc<Cell<u64>>,
+    action: DismissAction,
 ) {
     let animation = next_animation(&animation_generation);
     if !animations_enabled() {
-        window.close();
+        complete_dismiss(window, action);
         return;
     }
 
@@ -80,10 +87,17 @@ pub(super) fn animate_content_out(
         content.set_margin_top(initial_margin + (eased * EXIT_OFFSET as f64).round() as i32);
 
         if progress >= 1.0 {
-            window.close();
+            complete_dismiss(&window, action);
             gtk::glib::ControlFlow::Break
         } else {
             gtk::glib::ControlFlow::Continue
         }
     });
+}
+
+fn complete_dismiss(window: &gtk::Window, action: DismissAction) {
+    match action {
+        DismissAction::Close => window.close(),
+        DismissAction::Hide => window.set_visible(false),
+    }
 }
