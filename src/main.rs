@@ -5,7 +5,7 @@ mod config;
 mod error;
 
 use applications::{Applications, prepare_executable_search_path};
-use clap::{CommandFactory, Parser};
+use clap::Parser;
 use cli::{Cli, Command, has_primary_instance};
 use error::AppError;
 use tracing::warn;
@@ -13,12 +13,6 @@ use tracing_subscriber::EnvFilter;
 
 fn main() {
     let cli = Cli::parse().validate().unwrap_or_else(|error| error.exit());
-    if cli.command.is_none() && !cli.daemon {
-        let mut command = Cli::command();
-        command.print_help().unwrap();
-        println!();
-        return;
-    }
 
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
     tracing_subscriber::fmt()

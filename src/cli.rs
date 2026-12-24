@@ -13,7 +13,12 @@ pub enum Command {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = "san", version, about = "A Wayland application launcher")]
+#[command(
+    name = "san",
+    version,
+    about = "A Wayland application launcher",
+    arg_required_else_help = true
+)]
 pub struct Cli {
     /// Preload the launcher and keep it resident
     #[arg(long)]
@@ -68,10 +73,13 @@ mod tests {
     use clap::{CommandFactory, Parser};
 
     #[test]
-    fn bare_invocation_has_no_command() {
-        let cli = Cli::try_parse_from(["san"]).unwrap();
-        assert!(!cli.daemon);
-        assert_eq!(cli.command, None);
+    fn bare_invocation_displays_help() {
+        let error = Cli::try_parse_from(["san"]).unwrap_err();
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+        );
+        assert_eq!(error.exit_code(), 2);
     }
 
     #[test]
