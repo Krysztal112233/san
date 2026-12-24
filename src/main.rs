@@ -8,7 +8,19 @@ use cli::{Cli, Command, has_primary_instance};
 use tracing::warn;
 use tracing_subscriber::EnvFilter;
 
+const DEFAULT_GSK_RENDERER: &str = "cairo";
+
+fn configure_renderer_default() {
+    if std::env::var_os("GSK_RENDERER").is_none_or(|value| value.is_empty()) {
+        // SAFETY: called at the start of main, before GTK/GSK initialization or any threads.
+        unsafe {
+            std::env::set_var("GSK_RENDERER", DEFAULT_GSK_RENDERER);
+        }
+    }
+}
+
 fn main() {
+    configure_renderer_default();
     let cli = Cli::parse().validate().unwrap_or_else(|error| error.exit());
     if cli.command.is_none() && !cli.daemon {
         let mut command = Cli::command();
