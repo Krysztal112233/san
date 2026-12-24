@@ -26,7 +26,7 @@ fn main() {
         .with_writer(std::io::stderr)
         .init();
 
-    let config = match config::load() {
+    let config = match config::load(cli.config.as_deref()) {
         Ok(config) => config,
         Err(error) => {
             warn!(error = %AppError::from(error), "configuration loading warning");

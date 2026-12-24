@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use clap::{CommandFactory, Parser, Subcommand};
 use relm4::gtk::{gio, glib};
 
@@ -16,6 +18,10 @@ pub struct Cli {
     /// Preload the launcher and keep it resident
     #[arg(long)]
     pub daemon: bool,
+
+    /// Read configuration from PATH when starting the launcher
+    #[arg(long, value_name = "PATH", global = true)]
+    pub config: Option<PathBuf>,
 
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -56,6 +62,8 @@ pub fn has_primary_instance() -> Result<bool, glib::Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::{Cli, Command};
     use clap::{CommandFactory, Parser};
 
@@ -69,6 +77,24 @@ mod tests {
     #[test]
     fn daemon_flag_is_parsed() {
         assert!(Cli::try_parse_from(["san", "--daemon"]).unwrap().daemon);
+    }
+
+    #[test]
+    fn config_path_is_parsed() {
+        let cli = Cli::try_parse_from([
+            "san",
+            "--daemon",
+            "--config",
+            "/nix/store/example-san-config.toml",
+        ])
+        .unwrap();
+        assert_eq!(
+            cli.config,
+            Some(PathBuf::from("/nix/store/example-san-config.toml"))
+        );
+
+        let cli = Cli::try_parse_from(["san", "open", "--config", "relative.toml"]).unwrap();
+        assert_eq!(cli.config, Some(PathBuf::from("relative.toml")));
     }
 
     #[test]
@@ -95,5 +121,6 @@ mod tests {
         for command in ["toggle", "open", "close"] {
             assert!(help.contains(command));
         }
+        assert!(help.contains("--config"));
     }
 }

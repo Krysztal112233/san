@@ -1,4 +1,8 @@
-use std::{env, ffi::OsString, path::PathBuf};
+use std::{
+    env,
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
 use figment2::{
     Figment,
@@ -35,12 +39,20 @@ pub struct Config {
     pub renderer: Renderer,
 }
 
-pub fn load() -> Result<Config, ConfigError> {
-    let Some(path) = config_path() else {
-        return Ok(Config::default());
+pub fn load(explicit_path: Option<&Path>) -> Result<Config, ConfigError> {
+    let (path, required) = match explicit_path {
+        Some(path) => (path.to_path_buf(), true),
+        None => {
+            let Some(path) = config_path() else {
+                return Ok(Config::default());
+            };
+            (path, false)
+        }
     };
 
-    extract(Figment::from(Toml::file(path).search(false)))
+    extract(Figment::from(
+        Toml::file(path).search(false).required(required),
+    ))
 }
 
 pub fn apply_renderer(config: &Config) {
@@ -86,18 +98,37 @@ fn config_path_from(xdg_config_home: Option<OsString>, home: Option<OsString>) -
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, ConfigError, Renderer, config_path_from, extract, renderer_env_value};
+    use super::{
+        Config, ConfigError, Renderer, config_path_from, extract, load, renderer_env_value,
+    };
     use figment2::{
         Figment,
         providers::{Format, Toml},
     };
     use std::{
         ffi::{OsStr, OsString},
+        fs,
         path::PathBuf,
     };
 
     fn parse_config(contents: &str) -> Result<Config, ConfigError> {
         extract(Figment::from(Toml::string(contents)))
+    }
+
+    #[test]
+    fn explicit_config_path_is_loaded_and_required() {
+        let directory =
+            std::env::temp_dir().join(format!("san-config-test-{}", std::process::id()));
+        let path = directory.join("config.toml");
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(&path, "renderer = \"gl\"").unwrap();
+
+        assert_eq!(load(Some(&path)).unwrap().renderer, Renderer::Gl);
+
+        fs::remove_file(&path).unwrap();
+        assert!(matches!(load(Some(&path)), Err(ConfigError::Load { .. })));
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
