@@ -1,7 +1,7 @@
 use std::{
     collections::HashSet,
     env,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -128,10 +128,7 @@ impl Applications {
                     }
                 };
                 let path = entry.path();
-                if path
-                    .extension()
-                    .is_none_or(|extension| extension != "desktop")
-                {
+                if path.extension() != Some(OsStr::new("desktop")) {
                     continue;
                 }
 
@@ -143,10 +140,7 @@ impl Applications {
                         continue;
                     }
                 }
-                if path
-                    .file_name()
-                    .is_none_or(|name| !seen.insert(name.to_os_string()))
-                {
+                if !seen.insert(entry.file_name()) {
                     continue;
                 }
 
