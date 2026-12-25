@@ -3,25 +3,29 @@ use relm4::{
     gtk::{self, prelude::*},
 };
 
-use crate::applications::Application;
+use crate::list::ListItem;
 
-pub(super) fn application_row(application: &Application) -> gtk::ListBoxRow {
+pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     content.set_margin_all(12);
 
-    let icon = gtk::Image::from_gicon(&application.icon);
+    let icon_source = item
+        .icon
+        .clone()
+        .unwrap_or_else(|| gtk::gio::ThemedIcon::new("application-x-executable").upcast());
+    let icon = gtk::Image::from_gicon(&icon_source);
     icon.set_pixel_size(32);
     content.append(&icon);
 
     let labels = gtk::Box::new(gtk::Orientation::Vertical, 2);
     labels.set_hexpand(true);
 
-    let name = gtk::Label::new(Some(&application.name));
+    let name = gtk::Label::new(Some(&item.title));
     name.set_halign(gtk::Align::Start);
     name.set_ellipsize(gtk::pango::EllipsizeMode::End);
     labels.append(&name);
 
-    let description = match &application.description {
+    let description = match &item.description {
         Some(description) => gtk::Label::new(Some(description)),
         None => {
             let label = gtk::Label::new(Some("No description"));

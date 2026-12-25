@@ -20,15 +20,16 @@ use gtk::prelude::*;
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
-use row::application_row;
+use row::item_row;
 use scrolling::scroll_to_row;
-use tracing::{error, warn};
+use tracing::error;
 use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::{
     applications::Applications,
     cli::{APPLICATION_ID, Cli, Command},
     error::AppError,
+    list::{ActionOutcome, ListItem, Providers},
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
@@ -84,22 +85,22 @@ pub fn run(applications: Applications, cli: Cli) {
     });
 
     app.run::<LauncherApp>(LauncherInit {
-        applications,
+        providers: Providers::new(applications),
         daemon: cli.daemon,
         activation_sender,
     });
 }
 
 struct LauncherInit {
-    applications: Applications,
+    providers: Providers,
     daemon: bool,
     activation_sender: ActivationSender,
 }
 
 struct LauncherApp {
-    applications: Applications,
+    providers: Providers,
     query: String,
-    results: Vec<usize>,
+    results: Vec<ListItem>,
     results_dirty: Cell<bool>,
     selected: usize,
     status: String,
@@ -136,10 +137,7 @@ impl LauncherApp {
         self.window.set_visible(true);
 
         if self.has_shown {
-            self.applications = Applications::load();
-            for warning in self.applications.warnings() {
-                warn!(error = %warning, "application loading warning");
-            }
+            self.providers.refresh();
         } else {
             self.has_shown = true;
         }
@@ -214,7 +212,7 @@ impl LauncherApp {
         self.results = if self.query.trim().is_empty() {
             Vec::new()
         } else {
-            self.applications.search(&self.query)
+            self.providers.search(&self.query)
         };
         self.results_dirty.set(true);
         self.selected = 0;
@@ -231,19 +229,15 @@ impl LauncherApp {
     }
 
     fn activate(&mut self, result_index: usize) {
-        let application = self
-            .results
-            .get(result_index)
-            .and_then(|index| self.applications.get(*index))
-            .cloned();
+        let Some(item) = self.results.get(result_index).cloned() else {
+            return;
+        };
 
-        if let Some(application) = application {
-            match application.launch() {
-                Ok(()) => self.dismiss(),
-                Err(error) => {
-                    self.status = format!("无法启动 {}：{}", application.name, error.glib_error());
-                    error!(error = %AppError::from(error), "application launch failed");
-                }
+        match self.providers.activate(&item.key, &item.action) {
+            Ok(ActionOutcome::Dismiss) => self.dismiss(),
+            Err(error) => {
+                self.status = error.user_message();
+                error!(error = %AppError::from(error), "action failed");
             }
         }
     }
@@ -289,7 +283,7 @@ impl SimpleComponent for LauncherApp {
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         let LauncherInit {
-            applications,
+            providers,
             daemon,
             activation_sender,
         } = init;
@@ -300,7 +294,7 @@ impl SimpleComponent for LauncherApp {
 
         let target_margin = Rc::new(Cell::new(0));
         let model = Self {
-            applications,
+            providers,
             query: String::new(),
             results: Vec::new(),
             results_dirty: Cell::new(true),
@@ -377,10 +371,8 @@ impl SimpleComponent for LauncherApp {
                 results.remove(&row);
             }
 
-            for application_index in &model.results {
-                if let Some(application) = model.applications.get(*application_index) {
-                    results.append(&application_row(application));
-                }
+            for item in &model.results {
+                results.append(&item_row(item));
             }
             model.scroll_animation.cancel();
             results_scroll.vadjustment().set_value(0.0);

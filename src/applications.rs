@@ -8,17 +8,23 @@ use std::{
 
 use gio_unix::prelude::*;
 use relm4::gtk::{self, gdk::prelude::*, gio};
+use tracing::warn;
 
 pub use crate::error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
+use crate::{
+    error::ActionError,
+    list::{ActionId, ActionOutcome, ItemId, ItemKey, ListItem, Provider, ProviderId},
+};
 
-const MAX_RESULTS: usize = 50;
+const PROVIDER_ID: &str = "applications";
+const LAUNCH_ACTION: &str = "launch";
 
-#[derive(Clone)]
 pub struct Application {
     app_info: gio_unix::DesktopAppInfo,
-    pub name: String,
-    pub description: Option<String>,
-    pub icon: gio::Icon,
+    id: String,
+    name: String,
+    description: Option<String>,
+    icon: gio::Icon,
     search_text: String,
     desktop_path: PathBuf,
 }
@@ -42,8 +48,15 @@ impl Application {
         let search_text =
             format!("{} {}", name, description.as_deref().unwrap_or_default()).to_lowercase();
 
+        let id = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy()
+            .into_owned();
+
         Ok(Some(Self {
             app_info,
+            id,
             name,
             description,
             icon,
@@ -52,7 +65,24 @@ impl Application {
         }))
     }
 
-    pub fn launch(&self) -> Result<(), ApplicationLaunchError> {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn as_list_item(&self) -> ListItem {
+        ListItem {
+            key: ItemKey {
+                provider: ProviderId::new(PROVIDER_ID),
+                item: ItemId::new(self.id()),
+            },
+            title: self.name.clone(),
+            description: self.description.clone(),
+            icon: Some(self.icon.clone()),
+            action: ActionId::new(LAUNCH_ACTION),
+        }
+    }
+
+    fn launch(&self) -> Result<(), ApplicationLaunchError> {
         let context = gtk::gdk::Display::default().map(|display| display.app_launch_context());
         self.app_info
             .launch(&[], context.as_ref())
@@ -135,20 +165,46 @@ impl Applications {
     pub fn warnings(&self) -> &[ApplicationLoadWarning] {
         &self.warnings
     }
+}
 
-    pub fn search(&self, query: &str) -> Vec<usize> {
+impl Provider for Applications {
+    fn id(&self) -> ProviderId {
+        ProviderId::new(PROVIDER_ID)
+    }
+
+    fn refresh(&mut self) {
+        *self = Self::load();
+        for warning in self.warnings() {
+            warn!(error = %warning, "application loading warning");
+        }
+    }
+
+    fn search(&self, query: &str) -> Vec<ListItem> {
         let query = query.trim().to_lowercase();
         self.items
             .iter()
-            .enumerate()
-            .filter(|(_, application)| matches_query(&application.search_text, &query))
-            .take(MAX_RESULTS)
-            .map(|(index, _)| index)
+            .filter(|application| matches_query(&application.search_text, &query))
+            .map(Application::as_list_item)
             .collect()
     }
 
-    pub fn get(&self, index: usize) -> Option<&Application> {
-        self.items.get(index)
+    fn activate(&self, item: &ItemId, action: &ActionId) -> Result<ActionOutcome, ActionError> {
+        if action.as_str() != LAUNCH_ACTION {
+            return Err(ActionError::UnknownAction {
+                item: item.as_str().to_owned(),
+                action: action.as_str().to_owned(),
+            });
+        }
+
+        let application = self
+            .items
+            .iter()
+            .find(|application| application.id() == item.as_str())
+            .ok_or_else(|| ActionError::UnknownItem {
+                item: item.as_str().to_owned(),
+            })?;
+        application.launch()?;
+        Ok(ActionOutcome::Dismiss)
     }
 }
 

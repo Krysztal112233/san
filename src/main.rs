@@ -3,6 +3,7 @@ mod applications;
 mod cli;
 mod config;
 mod error;
+mod list;
 
 use applications::{Applications, prepare_executable_search_path};
 use clap::Parser;

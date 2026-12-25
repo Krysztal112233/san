@@ -12,10 +12,36 @@ pub enum AppError {
     Config(#[from] ConfigError),
 
     #[error(transparent)]
-    ApplicationLaunch(#[from] ApplicationLaunchError),
+    PrimaryInstance(#[from] zbus::Error),
 
     #[error(transparent)]
-    PrimaryInstance(#[from] zbus::Error),
+    Action(#[from] ActionError),
+}
+
+#[derive(Debug, Error)]
+pub enum ActionError {
+    #[error("unknown provider `{provider}`")]
+    UnknownProvider { provider: String },
+
+    #[error("unknown item `{item}`")]
+    UnknownItem { item: String },
+
+    #[error("unknown action `{action}` for item `{item}`")]
+    UnknownAction { item: String, action: String },
+
+    #[error(transparent)]
+    ApplicationLaunch(#[from] ApplicationLaunchError),
+}
+
+impl ActionError {
+    pub fn user_message(&self) -> String {
+        match self {
+            Self::ApplicationLaunch(error) => {
+                format!("无法启动 {}：{}", error.name, error.glib_error())
+            }
+            _ => self.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Error)]
