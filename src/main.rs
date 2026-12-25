@@ -5,7 +5,7 @@ mod config;
 mod error;
 mod list;
 
-use applications::{Applications, prepare_executable_search_path};
+use applications::prepare_executable_search_path;
 use clap::Parser;
 use cli::{Cli, Command, has_primary_instance};
 use error::AppError;
@@ -44,9 +44,5 @@ fn main() {
         }
     }
 
-    let applications = Applications::load();
-    for warning in applications.warnings() {
-        warn!(error = %warning, "application loading warning");
-    }
-    app::run(applications, cli);
+    app::run(cli);
 }

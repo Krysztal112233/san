@@ -22,7 +22,7 @@ use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
 use row::item_row;
 use scrolling::scroll_to_row;
-use tracing::error;
+use tracing::{error, warn};
 use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::{
@@ -34,7 +34,7 @@ use crate::{
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
 
-pub fn run(applications: Applications, cli: Cli) {
+pub fn run(cli: Cli) {
     let activation_sender = ActivationSender::default();
     let app = RelmApp::new(APPLICATION_ID)
         .visible_on_activate(false)
@@ -85,14 +85,12 @@ pub fn run(applications: Applications, cli: Cli) {
     });
 
     app.run::<LauncherApp>(LauncherInit {
-        providers: Providers::new(applications),
         daemon: cli.daemon,
         activation_sender,
     });
 }
 
 struct LauncherInit {
-    providers: Providers,
     daemon: bool,
     activation_sender: ActivationSender,
 }
@@ -283,11 +281,16 @@ impl SimpleComponent for LauncherApp {
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         let LauncherInit {
-            providers,
             daemon,
             activation_sender,
         } = init;
         activation_sender.replace(Some(sender.clone()));
+
+        let applications = Applications::load();
+        for warning in applications.warnings() {
+            warn!(error = %warning, "application loading warning");
+        }
+        let providers = Providers::new(applications);
 
         configure_layer_shell(&root);
         load_css();
