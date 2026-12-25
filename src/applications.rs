@@ -7,7 +7,7 @@ use std::{
 };
 
 use gio_unix::prelude::*;
-use relm4::gtk::{self, gdk::prelude::*, gio};
+use relm4::gtk::{self, gdk::prelude::*, gio, glib};
 use tracing::warn;
 
 pub use crate::error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
@@ -261,23 +261,8 @@ fn executable_search_path(
 }
 
 fn data_directories() -> Vec<PathBuf> {
-    let user_data_dir = env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| {
-        env::var_os("HOME")
-            .map(PathBuf::from)
-            .map(|home| home.join(".local/share"))
-    });
-    let system_data_dirs = env::var_os("XDG_DATA_DIRS")
-        .map(|directories| env::split_paths(&directories).collect())
-        .unwrap_or_else(|| {
-            vec![
-                PathBuf::from("/usr/local/share"),
-                PathBuf::from("/usr/share"),
-            ]
-        });
-
-    user_data_dir
-        .into_iter()
-        .chain(system_data_dirs)
+    std::iter::once(glib::user_data_dir())
+        .chain(glib::system_data_dirs())
         .filter(|path| !path.as_os_str().is_empty())
         .collect()
 }
