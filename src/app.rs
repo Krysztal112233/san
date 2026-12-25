@@ -22,7 +22,7 @@ use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
 use row::item_row;
 use scrolling::scroll_to_row;
-use tracing::{error, warn};
+use tracing::error;
 use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::{
@@ -286,11 +286,7 @@ impl SimpleComponent for LauncherApp {
         } = init;
         activation_sender.replace(Some(sender.clone()));
 
-        let applications = Applications::load();
-        for warning in applications.warnings() {
-            warn!(error = %warning, "application loading warning");
-        }
-        let providers = Providers::new(applications);
+        let providers = Providers::new(Applications::load());
 
         configure_layer_shell(&root);
         load_css();

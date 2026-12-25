@@ -94,7 +94,6 @@ impl Application {
 
 pub struct Applications {
     items: Vec<Application>,
-    warnings: Vec<ApplicationLoadWarning>,
 }
 
 impl Applications {
@@ -153,11 +152,10 @@ impl Applications {
         }
 
         items.sort_by_cached_key(|application| application.name.to_lowercase());
-        Self { items, warnings }
-    }
-
-    pub fn warnings(&self) -> &[ApplicationLoadWarning] {
-        &self.warnings
+        for warning in warnings {
+            warn!(error = %warning, "application loading warning");
+        }
+        Self { items }
     }
 }
 
@@ -168,9 +166,6 @@ impl Provider for Applications {
 
     fn refresh(&mut self) {
         *self = Self::load();
-        for warning in self.warnings() {
-            warn!(error = %warning, "application loading warning");
-        }
     }
 
     fn search(&self, query: &str) -> Vec<ListItem> {
