@@ -50,9 +50,9 @@ impl Application {
 
         let id = path
             .file_name()
-            .unwrap_or(path.as_os_str())
-            .to_string_lossy()
-            .into_owned();
+            .and_then(OsStr::to_str)
+            .ok_or_else(|| DesktopFileError::new(path))?
+            .to_owned();
 
         Ok(Some(Self {
             app_info,
@@ -282,9 +282,16 @@ fn matches_query(search_text: &str, query: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, ffi::OsStr, fs, path::PathBuf};
+    #[cfg(unix)]
+    use std::os::unix::ffi::OsStringExt;
+    use std::{
+        env,
+        ffi::{OsStr, OsString},
+        fs,
+        path::PathBuf,
+    };
 
-    use super::{executable_search_path, matches_query};
+    use super::{Application, executable_search_path, matches_query};
 
     #[test]
     fn orders_configured_and_automatic_bin_directories() {
@@ -322,6 +329,23 @@ mod tests {
             )
             .is_none()
         );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_non_utf8_desktop_id() {
+        let root = env::temp_dir().join(format!("san-desktop-id-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join(OsString::from_vec(b"invalid-\xff.desktop".to_vec()));
+        fs::write(
+            &path,
+            "[Desktop Entry]\nName=Invalid ID\nExec=true\nType=Application\n",
+        )
+        .unwrap();
+
+        assert!(Application::from_desktop_file(&path).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
