@@ -227,7 +227,7 @@ impl LauncherApp {
     }
 
     fn activate(&mut self, result_index: usize) {
-        let Some(item) = self.results.get(result_index).cloned() else {
+        let Some(item) = self.results.get(result_index) else {
             return;
         };
 

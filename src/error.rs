@@ -37,7 +37,7 @@ impl ActionError {
     pub fn user_message(&self) -> String {
         match self {
             Self::ApplicationLaunch(error) => {
-                format!("无法启动 {}：{}", error.name, error.glib_error())
+                format!("无法启动 {}：{}", error.name, error.source)
             }
             _ => self.to_string(),
         }
@@ -126,9 +126,5 @@ pub struct ApplicationLaunchError {
 impl ApplicationLaunchError {
     pub(crate) fn new(name: String, path: PathBuf, source: glib::Error) -> Self {
         Self { name, path, source }
-    }
-
-    pub fn glib_error(&self) -> &glib::Error {
-        &self.source
     }
 }

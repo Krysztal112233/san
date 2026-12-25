@@ -12,7 +12,7 @@ pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     let icon_source = item
         .icon
         .clone()
-        .unwrap_or_else(|| gtk::gio::ThemedIcon::new("application-x-executable").upcast());
+        .unwrap_or_else(|| gtk::gio::ThemedIcon::new("image-missing").upcast());
     let icon = gtk::Image::from_gicon(&icon_source);
     icon.set_pixel_size(32);
     content.append(&icon);

@@ -171,7 +171,7 @@ impl Provider for Applications {
     }
 
     fn search(&self, query: &str) -> Vec<ListItem> {
-        let query = query.trim().to_lowercase();
+        let query = query.to_lowercase();
         self.items
             .iter()
             .filter(|application| matches_query(&application.search_text, &query))
