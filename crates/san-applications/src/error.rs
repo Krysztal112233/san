@@ -3,63 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use relm4::gtk::glib;
+use gio::glib;
 use thiserror::Error;
-
-#[derive(Debug, Error)]
-pub enum AppError {
-    #[error(transparent)]
-    Config(#[from] ConfigError),
-
-    #[error(transparent)]
-    PrimaryInstance(#[from] zbus::Error),
-
-    #[error(transparent)]
-    Action(#[from] ActionError),
-}
-
-#[derive(Debug, Error)]
-pub enum ActionError {
-    #[error("unknown provider `{provider}`")]
-    UnknownProvider { provider: String },
-
-    #[error("unknown item `{item}`")]
-    UnknownItem { item: String },
-
-    #[error("unknown action `{action}` for item `{item}`")]
-    UnknownAction { item: String, action: String },
-
-    #[error(transparent)]
-    ApplicationLaunch(#[from] ApplicationLaunchError),
-}
-
-impl ActionError {
-    pub fn user_message(&self) -> String {
-        match self {
-            Self::ApplicationLaunch(error) => {
-                format!("无法启动 {}：{}", error.name, error.source)
-            }
-            _ => self.to_string(),
-        }
-    }
-}
-
-#[derive(Debug, Error)]
-pub enum ConfigError {
-    #[error("failed to load configuration: {source}")]
-    Load {
-        #[source]
-        source: Box<figment2::Error>,
-    },
-}
-
-impl From<figment2::Error> for ConfigError {
-    fn from(source: figment2::Error) -> Self {
-        Self::Load {
-            source: Box::new(source),
-        }
-    }
-}
 
 #[derive(Debug, Error)]
 pub enum ApplicationLoadWarning {
@@ -126,5 +71,9 @@ pub struct ApplicationLaunchError {
 impl ApplicationLaunchError {
     pub(crate) fn new(name: String, path: PathBuf, source: glib::Error) -> Self {
         Self { name, path, source }
+    }
+
+    pub fn user_message(&self) -> String {
+        format!("无法启动 {}：{}", self.name, self.source)
     }
 }

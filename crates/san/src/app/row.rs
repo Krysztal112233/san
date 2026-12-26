@@ -3,7 +3,7 @@ use relm4::{
     gtk::{self, prelude::*},
 };
 
-use crate::list::ListItem;
+use san_core::ListItem;
 
 pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);

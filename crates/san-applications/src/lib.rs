@@ -1,3 +1,4 @@
+mod error;
 mod search_path;
 
 use std::{
@@ -7,15 +8,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use gio_unix::prelude::*;
-use relm4::gtk::{self, gdk::prelude::*, gio, glib};
+use gdk4::prelude::*;
+use gio::glib;
+use san_core::{
+    ActionError, ActionId, ActionOutcome, ItemId, ItemKey, ListItem, Provider, ProviderId,
+};
 use tracing::warn;
 
 pub use crate::error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
-use crate::{
-    error::ActionError,
-    list::{ActionId, ActionOutcome, ItemId, ItemKey, ListItem, Provider, ProviderId},
-};
 pub use search_path::prepare_executable_search_path;
 
 const PROVIDER_ID: &str = "applications";
@@ -85,7 +85,7 @@ impl Application {
     }
 
     fn launch(&self) -> Result<(), ApplicationLaunchError> {
-        let context = gtk::gdk::Display::default().map(|display| display.app_launch_context());
+        let context = gdk4::Display::default().map(|display| display.app_launch_context());
         self.app_info
             .launch(&[], context.as_ref())
             .map_err(|source| {
@@ -194,7 +194,7 @@ impl Provider for Applications {
             .ok_or_else(|| ActionError::UnknownItem {
                 item: item.as_str().to_owned(),
             })?;
-        application.launch()?;
+        application.launch().map_err(ActionError::provider)?;
         Ok(ActionOutcome::Dismiss)
     }
 }

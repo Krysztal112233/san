@@ -21,15 +21,15 @@ use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
 use row::item_row;
+use san_applications::Applications;
+use san_core::{ActionOutcome, ListItem, Providers};
 use scrolling::scroll_to_row;
 use tracing::error;
 use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::{
-    applications::Applications,
     cli::{APPLICATION_ID, Cli, Command},
-    error::AppError,
-    list::{ActionOutcome, ListItem, Providers},
+    error::{AppError, action_user_message},
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
@@ -234,7 +234,7 @@ impl LauncherApp {
         match self.providers.activate(&item.key, &item.action) {
             Ok(ActionOutcome::Dismiss) => self.dismiss(),
             Err(error) => {
-                self.status = error.user_message();
+                self.status = action_user_message(&error);
                 error!(error = %AppError::from(error), "action failed");
             }
         }

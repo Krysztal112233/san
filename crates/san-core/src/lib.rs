@@ -1,6 +1,27 @@
-use relm4::gtk::gio;
+use std::error::Error as StdError;
 
-use crate::error::ActionError;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ActionError {
+    #[error("unknown provider `{provider}`")]
+    UnknownProvider { provider: String },
+
+    #[error("unknown item `{item}`")]
+    UnknownItem { item: String },
+
+    #[error("unknown action `{action}` for item `{item}`")]
+    UnknownAction { item: String, action: String },
+
+    #[error(transparent)]
+    Provider(#[from] Box<dyn StdError + Send + Sync>),
+}
+
+impl ActionError {
+    pub fn provider(error: impl StdError + Send + Sync + 'static) -> Self {
+        Self::Provider(Box::new(error))
+    }
+}
 
 const MAX_RESULTS: usize = 50;
 

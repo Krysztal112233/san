@@ -55,6 +55,8 @@
             pname = "san";
             version = "0.1.0";
             src = ./.;
+            buildAndTestSubdir = "crates/san";
+            cargoTestFlags = [ "--workspace" ];
             cargoLock.lockFile = ./Cargo.lock;
             nativeBuildInputs = [
               pkgs.pkg-config

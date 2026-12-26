@@ -8,14 +8,17 @@ use super::data_directories;
 /// be found through PATH. Minimal session environments, such as systemd services,
 /// do not necessarily include the profile bin directories for their XDG data dirs.
 /// Configured paths are appended before automatically discovered bin directories.
-pub fn prepare_executable_search_path(configured_paths: &[PathBuf]) {
+///
+/// # Safety
+/// Must be called before GTK/GIO initialization and worker threads start.
+pub unsafe fn prepare_executable_search_path(configured_paths: &[PathBuf]) {
     let Some(path) =
         executable_search_path(env::var_os("PATH"), configured_paths, &data_directories())
     else {
         return;
     };
 
-    // SAFETY: called from main before GTK/GIO initialization and worker threads start.
+    // SAFETY: upheld by the caller.
     unsafe {
         env::set_var("PATH", path);
     }

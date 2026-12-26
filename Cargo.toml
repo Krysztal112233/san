@@ -1,21 +1,17 @@
-[package]
-name = "san"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+members = [
+    "crates/san",
+    "crates/san-applications",
+    "crates/san-core",
+]
+resolver = "3"
 
-[dependencies]
-clap = { version = "4.6", features = ["derive"] }
-figment2 = { version = "0.11", default-features = false, features = ["toml"] }
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+[workspace.dependencies]
 gio = { version = "0.22", features = ["v2_80"] }
 gio-unix = "0.22"
-gtk4-layer-shell = "0.9"
-relm4 = { version = "0.11", features = ["gnome_44", "libadwaita"] }
-serde = { version = "1", features = ["derive"] }
 thiserror = "2.0"
 tracing = "0.1"
-zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
-
-[dependencies.tracing-subscriber]
-version = "0.3"
-default-features = false
-features = ["env-filter", "fmt"]

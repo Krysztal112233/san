@@ -986,15 +986,35 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "figment2",
- "gio",
- "gio-unix",
  "gtk4-layer-shell",
  "relm4",
+ "san-applications",
+ "san-core",
  "serde",
  "thiserror",
  "tracing",
  "tracing-subscriber",
  "zbus",
+]
+
+[[package]]
+name = "san-applications"
+version = "0.1.0"
+dependencies = [
+ "gdk4",
+ "gio",
+ "gio-unix",
+ "san-core",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "san-core"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "thiserror",
 ]
 
 [[package]]

@@ -1,14 +1,12 @@
 mod app;
-mod applications;
 mod cli;
 mod config;
 mod error;
-mod list;
 
-use applications::prepare_executable_search_path;
 use clap::Parser;
 use cli::{Cli, Command, has_primary_instance};
 use error::AppError;
+use san_applications::prepare_executable_search_path;
 use tracing::warn;
 use tracing_subscriber::EnvFilter;
 
@@ -29,7 +27,10 @@ fn main() {
         }
     };
     config::apply_renderer(&config);
-    prepare_executable_search_path(&config.applications.executable_search_path);
+    // SAFETY: GTK/GIO and worker threads have not been initialized yet.
+    unsafe {
+        prepare_executable_search_path(&config.applications.executable_search_path);
+    }
 
     if matches!(cli.command, Some(Command::Close)) {
         match has_primary_instance() {

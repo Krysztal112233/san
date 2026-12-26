@@ -1,0 +1,8 @@
+[package]
+name = "san-core"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+gio.workspace = true
+thiserror.workspace = true
