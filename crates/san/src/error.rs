@@ -1,5 +1,5 @@
-use san_applications::ApplicationLaunchError;
 use san_core::ActionError;
+use san_plugin_builtins::ApplicationLaunchError;
 use thiserror::Error;
 
 #[derive(Debug, Error)]

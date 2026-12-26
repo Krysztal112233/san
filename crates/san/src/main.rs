@@ -6,7 +6,8 @@ mod error;
 use clap::Parser;
 use cli::{Cli, Command, has_primary_instance};
 use error::AppError;
-use san_applications::prepare_executable_search_path;
+// Keep `san_plugin_builtins` linked so its distributed provider registrations are retained.
+use san_plugin_builtins::prepare_executable_search_path;
 use tracing::warn;
 use tracing_subscriber::EnvFilter;
 
@@ -45,5 +46,5 @@ fn main() {
         }
     }
 
-    app::run(cli);
+    app::run(cli, config.plugins);
 }

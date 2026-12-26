@@ -21,7 +21,6 @@ use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
 use row::item_row;
-use san_applications::Applications;
 use san_core::{ActionOutcome, ListItem, Providers};
 use scrolling::scroll_to_row;
 use tracing::error;
@@ -29,12 +28,13 @@ use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::{
     cli::{APPLICATION_ID, Cli, Command},
+    config::PluginsConfig,
     error::{AppError, action_user_message},
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
 
-pub fn run(cli: Cli) {
+pub fn run(cli: Cli, plugins: PluginsConfig) {
     let activation_sender = ActivationSender::default();
     let app = RelmApp::new(APPLICATION_ID)
         .visible_on_activate(false)
@@ -87,12 +87,14 @@ pub fn run(cli: Cli) {
     app.run::<LauncherApp>(LauncherInit {
         daemon: cli.daemon,
         activation_sender,
+        plugins,
     });
 }
 
 struct LauncherInit {
     daemon: bool,
     activation_sender: ActivationSender,
+    plugins: PluginsConfig,
 }
 
 struct LauncherApp {
@@ -283,10 +285,13 @@ impl SimpleComponent for LauncherApp {
         let LauncherInit {
             daemon,
             activation_sender,
+            plugins,
         } = init;
         activation_sender.replace(Some(sender.clone()));
 
-        let providers = Providers::new(Applications::load());
+        let mut providers = san_core::builtin_providers();
+        providers.extend(san_plugins::discover(&plugins.search_path));
+        let providers = Providers::from_providers(providers);
 
         configure_layer_shell(&root);
         load_css();
@@ -398,3 +403,16 @@ fn trim_heap() {
 
 #[cfg(not(target_env = "gnu"))]
 fn trim_heap() {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn builtin_providers_include_applications() {
+        let providers = san_core::builtin_providers();
+        assert!(
+            providers
+                .iter()
+                .any(|provider| provider.id().as_str() == "applications")
+        );
+    }
+}

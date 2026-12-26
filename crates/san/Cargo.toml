@@ -8,8 +8,9 @@ clap = { version = "4.6", features = ["derive"] }
 figment2 = { version = "0.11", default-features = false, features = ["toml"] }
 gtk4-layer-shell = "0.9"
 relm4 = { version = "0.11", features = ["gnome_44", "libadwaita"] }
-san-applications = { path = "../san-applications" }
+san-plugin-builtins = { path = "../san-plugin-builtins" }
 san-core = { path = "../san-core" }
+san-plugins = { path = "../san-plugins" }
 serde = { version = "1", features = ["derive"] }
 thiserror.workspace = true
 tracing.workspace = true

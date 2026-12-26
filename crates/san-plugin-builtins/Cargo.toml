@@ -1,0 +1,13 @@
+[package]
+name = "san-plugin-builtins"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+gdk4 = "0.11"
+gio.workspace = true
+gio-unix.workspace = true
+linkme = "0.3"
+san-core = { path = "../san-core" }
+thiserror.workspace = true
+tracing.workspace = true

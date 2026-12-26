@@ -1,8 +1,9 @@
 [workspace]
 members = [
     "crates/san",
-    "crates/san-applications",
+    "crates/san-plugin-builtins",
     "crates/san-core",
+    "crates/san-plugins",
 ]
 resolver = "3"
 

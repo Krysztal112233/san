@@ -15,7 +15,7 @@ use san_core::{
 };
 use tracing::warn;
 
-pub use crate::error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
+pub use self::error::{ApplicationLaunchError, ApplicationLoadWarning, DesktopFileError};
 pub use search_path::prepare_executable_search_path;
 
 const PROVIDER_ID: &str = "applications";

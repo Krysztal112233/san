@@ -38,6 +38,7 @@ impl Renderer {
 pub struct Config {
     pub renderer: Renderer,
     pub applications: ApplicationsConfig,
+    pub plugins: PluginsConfig,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -45,6 +46,13 @@ pub struct Config {
 pub struct ApplicationsConfig {
     /// Additional executable search paths, before automatically discovered paths.
     pub executable_search_path: Vec<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PluginsConfig {
+    /// Additional plugin search paths, before automatically discovered paths.
+    pub search_path: Vec<PathBuf>,
 }
 
 pub fn load(explicit_path: Option<&Path>) -> Result<Config, ConfigError> {
@@ -175,6 +183,33 @@ mod tests {
                 PathBuf::from("/opt/bin"),
             ]
         );
+    }
+
+    #[test]
+    fn plugins_config_defaults_to_empty() {
+        assert!(parse_config("").unwrap().plugins.search_path.is_empty());
+    }
+
+    #[test]
+    fn parses_plugin_search_paths() {
+        let config =
+            parse_config("[plugins]\nsearch_path = [\"/extra/plugins\", \"/opt/plugins\"]")
+                .unwrap();
+        assert_eq!(
+            config.plugins.search_path,
+            [
+                PathBuf::from("/extra/plugins"),
+                PathBuf::from("/opt/plugins")
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_plugin_field() {
+        assert!(matches!(
+            parse_config("[plugins]\nunknown = true"),
+            Err(ConfigError::Load { .. })
+        ));
     }
 
     #[test]
