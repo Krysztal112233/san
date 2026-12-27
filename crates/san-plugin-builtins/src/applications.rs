@@ -12,6 +12,7 @@ use gdk4::prelude::*;
 use gio::glib;
 use san_core::{
     ActionError, ActionId, ActionOutcome, ItemId, ItemKey, ListItem, Provider, ProviderId,
+    search::{Candidate, Search},
 };
 use tracing::warn;
 
@@ -27,7 +28,7 @@ pub struct Application {
     name: String,
     description: Option<String>,
     icon: gio::Icon,
-    search_text: String,
+    candidate: Candidate,
     desktop_path: PathBuf,
 }
 
@@ -47,14 +48,17 @@ impl Application {
         let icon = app_info
             .icon()
             .unwrap_or_else(|| gio::ThemedIcon::new("application-x-executable").upcast());
-        let search_text =
-            format!("{} {}", name, description.as_deref().unwrap_or_default()).to_lowercase();
-
         let id = path
             .file_name()
             .and_then(OsStr::to_str)
             .ok_or_else(|| DesktopFileError::new(path))?
             .to_owned();
+
+        let candidate = Candidate::new(
+            id.clone(),
+            name.clone(),
+            format!("{} {}", name, description.as_deref().unwrap_or_default()),
+        );
 
         Ok(Some(Self {
             app_info,
@@ -62,7 +66,7 @@ impl Application {
             name,
             description,
             icon,
-            search_text,
+            candidate,
             desktop_path: path.to_path_buf(),
         }))
     }
@@ -96,6 +100,7 @@ impl Application {
 
 pub struct Applications {
     items: Vec<Application>,
+    search: Search,
 }
 
 impl Applications {
@@ -153,11 +158,13 @@ impl Applications {
             }
         }
 
-        items.sort_by_cached_key(|application| application.name.to_lowercase());
         for warning in warnings {
             warn!(error = %warning, "application loading warning");
         }
-        Self { items }
+        Self {
+            items,
+            search: Search::new(),
+        }
     }
 }
 
@@ -171,11 +178,13 @@ impl Provider for Applications {
     }
 
     fn search(&self, query: &str) -> Vec<ListItem> {
-        let query = query.to_lowercase();
-        self.items
-            .iter()
-            .filter(|application| matches_query(&application.search_text, &query))
-            .map(Application::as_list_item)
+        self.search
+            .search(
+                query,
+                self.items.iter().map(|application| &application.candidate),
+            )
+            .into_iter()
+            .map(|index| self.items[index].as_list_item())
             .collect()
     }
 
@@ -213,23 +222,55 @@ fn application_directories() -> Vec<PathBuf> {
         .collect()
 }
 
-fn matches_query(search_text: &str, query: &str) -> bool {
-    query
-        .split_whitespace()
-        .all(|term| search_text.contains(term))
-}
-
 #[cfg(test)]
 mod tests {
+    use std::{env, fs, path::PathBuf};
     #[cfg(unix)]
-    use std::{env, ffi::OsString, fs, os::unix::ffi::OsStringExt};
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
-    use super::{Application, matches_query};
+    use san_core::{ListItem, Provider, search::Search};
+
+    use super::{Application, Applications};
+
+    fn test_root(name: &str) -> PathBuf {
+        env::temp_dir().join(format!("san-applications-{name}-{}", std::process::id()))
+    }
+
+    fn applications(test_name: &str, entries: &[(&str, &str, &str)]) -> Applications {
+        let root = test_root(test_name);
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let items: Vec<_> = entries
+            .iter()
+            .map(|(id, name, description)| {
+                let path = root.join(id);
+                fs::write(
+                    &path,
+                    format!(
+                        "[Desktop Entry]\nType=Application\nName={name}\nComment={description}\nExec=true\n"
+                    ),
+                )
+                .unwrap();
+                Application::from_desktop_file(&path).unwrap().unwrap()
+            })
+            .collect();
+        fs::remove_dir_all(root).unwrap();
+
+        Applications {
+            items,
+            search: Search::new(),
+        }
+    }
+
+    fn titles(results: &[ListItem]) -> Vec<&str> {
+        results.iter().map(|item| item.title.as_str()).collect()
+    }
 
     #[cfg(unix)]
     #[test]
     fn rejects_non_utf8_desktop_id() {
-        let root = env::temp_dir().join(format!("san-desktop-id-test-{}", std::process::id()));
+        let root = test_root("non-utf8-id");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let path = root.join(OsString::from_vec(b"invalid-\xff.desktop".to_vec()));
@@ -244,13 +285,32 @@ mod tests {
     }
 
     #[test]
-    fn empty_query_matches_everything() {
-        assert!(matches_query("firefox web browser", ""));
+    fn search_maps_ranked_candidates_to_list_items() {
+        let applications = applications(
+            "ranking",
+            &[
+                ("fuzzy.desktop", "File Index Remote Executor", "Tools"),
+                ("firefox.desktop", "Firefox", "Web Browser"),
+            ],
+        );
+
+        let results = applications.search("fire");
+        assert_eq!(titles(&results), ["Firefox", "File Index Remote Executor"]);
+        assert_eq!(results[0].key.provider.as_str(), "applications");
+        assert_eq!(results[0].key.item.as_str(), "firefox.desktop");
+        assert_eq!(results[0].action.as_str(), "launch");
     }
 
     #[test]
-    fn every_query_term_must_match() {
-        assert!(matches_query("firefox web browser", "fire browser"));
-        assert!(!matches_query("firefox web browser", "fire terminal"));
+    fn search_uses_localized_desktop_name() {
+        let applications = applications(
+            "chinese",
+            &[
+                ("firefox.desktop", "火狐浏览器", "网络浏览器"),
+                ("files.desktop", "文件管理器", "文件"),
+            ],
+        );
+
+        assert_eq!(titles(&applications.search("火浏")), ["火狐浏览器"]);
     }
 }

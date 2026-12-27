@@ -1,3 +1,5 @@
+pub mod search;
+
 use std::error::Error as StdError;
 
 use thiserror::Error;
