@@ -42,16 +42,30 @@ impl Search {
         }
     }
 
-    /// Return candidate indices ordered by descending match quality.
-    ///
-    /// Every whitespace-separated term must match. Ties are resolved by the
-    /// candidate's lowercase title and then its stable ID. The caller decides
-    /// how many ranked results to retain.
+    /// Return every candidate index ordered by descending match quality.
     pub fn search<'a>(
         &self,
         query: &str,
         candidates: impl IntoIterator<Item = &'a Candidate>,
     ) -> Vec<usize> {
+        self.search_top(query, candidates, usize::MAX)
+    }
+
+    /// Return at most `limit` candidate indices ordered by descending match quality.
+    ///
+    /// Every whitespace-separated term must match. Ties are resolved by the
+    /// candidate's lowercase title and then its stable ID. Selection and detailed
+    /// sorting are limited to the requested number of results.
+    pub fn search_top<'a>(
+        &self,
+        query: &str,
+        candidates: impl IntoIterator<Item = &'a Candidate>,
+        limit: usize,
+    ) -> Vec<usize> {
+        if limit == 0 {
+            return Vec::new();
+        }
+
         let pattern = Pattern::new(
             query,
             CaseMatching::Ignore,
@@ -70,6 +84,10 @@ impl Search {
             .collect();
         drop(matcher);
 
+        if matches.len() > limit {
+            matches.select_nth_unstable_by(limit, compare_matches);
+            matches.truncate(limit);
+        }
         matches.sort_unstable_by(compare_matches);
         matches.into_iter().map(|(_, index, _)| index).collect()
     }
@@ -187,8 +205,12 @@ mod tests {
             .collect();
         candidates.push(Candidate::new("firefox", "Firefox", "Firefox"));
 
-        let indices = Search::new().search("fire", &candidates);
+        let search = Search::new();
+        let expected = search.search("fire", &candidates);
+        let indices = search.search_top("fire", &candidates, 50);
+        assert_eq!(indices, expected.into_iter().take(50).collect::<Vec<_>>());
+        assert_eq!(indices.len(), 50);
         assert_eq!(candidates[indices[0]].id(), "firefox");
-        assert!(indices.iter().take(50).any(|index| *index == 60));
+        assert!(indices.contains(&60));
     }
 }

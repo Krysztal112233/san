@@ -11,7 +11,8 @@ use std::{
 use gdk4::prelude::*;
 use gio::glib;
 use san_core::{
-    ActionError, ActionId, ActionOutcome, ItemId, ItemKey, ListItem, Provider, ProviderId,
+    ActionError, ActionId, ActionOutcome, ItemId, ItemKey, ListItem, MAX_RESULTS, Provider,
+    ProviderId,
     search::{Candidate, Search},
 };
 use tracing::warn;
@@ -179,9 +180,10 @@ impl Provider for Applications {
 
     fn search(&self, query: &str) -> Vec<ListItem> {
         self.search
-            .search(
+            .search_top(
                 query,
                 self.items.iter().map(|application| &application.candidate),
+                MAX_RESULTS,
             )
             .into_iter()
             .map(|index| self.items[index].as_list_item())

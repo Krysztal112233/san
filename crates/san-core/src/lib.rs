@@ -26,7 +26,7 @@ impl ActionError {
     }
 }
 
-const MAX_RESULTS: usize = 50;
+pub const MAX_RESULTS: usize = 50;
 
 pub type ProviderFactory = fn() -> Box<dyn Provider>;
 
