@@ -168,17 +168,25 @@ impl Providers {
             .collect()
     }
 
-    pub fn search_provider(&self, provider: &ProviderId, query: &str) -> Vec<ListItem> {
+    fn provider(&self, id: &ProviderId) -> Option<&dyn Provider> {
         self.providers
             .iter()
-            .find(|candidate| candidate.id() == *provider)
-            .map_or_else(Vec::new, |provider| {
-                provider
-                    .search(query)
-                    .into_iter()
-                    .take(MAX_RESULTS)
-                    .collect()
-            })
+            .find(|provider| provider.id() == *id)
+            .map(|provider| provider.as_ref())
+    }
+
+    pub fn contains(&self, id: &ProviderId) -> bool {
+        self.provider(id).is_some()
+    }
+
+    pub fn search_provider(&self, provider: &ProviderId, query: &str) -> Vec<ListItem> {
+        self.provider(provider).map_or_else(Vec::new, |provider| {
+            provider
+                .search(query)
+                .into_iter()
+                .take(MAX_RESULTS)
+                .collect()
+        })
     }
 
     pub fn search(&self, query: &str) -> Vec<ListItem> {
@@ -190,13 +198,11 @@ impl Providers {
     }
 
     pub fn activate(&self, key: &ItemKey, action: &ActionId) -> Result<ActionOutcome, ActionError> {
-        let provider = self
-            .providers
-            .iter()
-            .find(|provider| provider.id() == key.provider)
-            .ok_or_else(|| ActionError::UnknownProvider {
-                provider: key.provider.as_str().to_owned(),
-            })?;
+        let provider =
+            self.provider(&key.provider)
+                .ok_or_else(|| ActionError::UnknownProvider {
+                    provider: key.provider.as_str().to_owned(),
+                })?;
         provider.activate(&key.item, action)
     }
 }
@@ -324,6 +330,8 @@ mod tests {
         ]);
 
         let applications = ProviderId::new("applications");
+        assert!(registry.contains(&applications));
+        assert!(!registry.contains(&ProviderId::new("missing")));
         assert_eq!(registry.search_provider(&applications, "fire").len(), 1);
         assert_eq!(
             registry
