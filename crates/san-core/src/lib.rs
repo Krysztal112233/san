@@ -161,6 +161,26 @@ impl Providers {
         }
     }
 
+    pub fn provider_ids(&self) -> Vec<ProviderId> {
+        self.providers
+            .iter()
+            .map(|provider| provider.id())
+            .collect()
+    }
+
+    pub fn search_provider(&self, provider: &ProviderId, query: &str) -> Vec<ListItem> {
+        self.providers
+            .iter()
+            .find(|candidate| candidate.id() == *provider)
+            .map_or_else(Vec::new, |provider| {
+                provider
+                    .search(query)
+                    .into_iter()
+                    .take(MAX_RESULTS)
+                    .collect()
+            })
+    }
+
     pub fn search(&self, query: &str) -> Vec<ListItem> {
         self.providers
             .iter()
@@ -183,11 +203,14 @@ impl Providers {
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::RefCell, rc::Rc};
+
     use super::*;
 
     struct TestProvider {
         id: String,
         items: Vec<ListItem>,
+        queries: Option<Rc<RefCell<Vec<String>>>>,
     }
 
     impl TestProvider {
@@ -195,6 +218,7 @@ mod tests {
             Self {
                 id: id.to_owned(),
                 items: vec![test_item(id, 0)],
+                queries: None,
             }
         }
 
@@ -202,6 +226,15 @@ mod tests {
             Self {
                 id: id.to_owned(),
                 items: (0..count).map(|index| test_item(id, index)).collect(),
+                queries: None,
+            }
+        }
+
+        fn recording(id: &str, queries: Rc<RefCell<Vec<String>>>) -> Self {
+            Self {
+                id: id.to_owned(),
+                items: vec![test_item(id, 0)],
+                queries: Some(queries),
             }
         }
     }
@@ -211,7 +244,10 @@ mod tests {
             ProviderId::new(self.id.clone())
         }
 
-        fn search(&self, _query: &str) -> Vec<ListItem> {
+        fn search(&self, query: &str) -> Vec<ListItem> {
+            if let Some(queries) = &self.queries {
+                queries.borrow_mut().push(format!("{}:{query}", self.id));
+            }
             self.items.clone()
         }
 
@@ -244,14 +280,6 @@ mod tests {
         }
     }
 
-    fn ids(providers: &Providers) -> Vec<String> {
-        providers
-            .providers
-            .iter()
-            .map(|provider| provider.id().as_str().to_owned())
-            .collect()
-    }
-
     #[test]
     fn from_providers_sorts_and_drops_duplicate_ids() {
         let providers: Vec<Box<dyn Provider>> = vec![
@@ -264,7 +292,14 @@ mod tests {
 
         let registry = Providers::from_providers(providers);
 
-        assert_eq!(ids(&registry), ["alpha", "beta", "zeta"]);
+        assert_eq!(
+            registry
+                .provider_ids()
+                .iter()
+                .map(ProviderId::as_str)
+                .collect::<Vec<_>>(),
+            ["alpha", "beta", "zeta"]
+        );
     }
 
     #[test]
@@ -272,6 +307,34 @@ mod tests {
         let registry = Providers::new(TestProvider::with_item_count("many", MAX_RESULTS + 10));
 
         assert_eq!(registry.search("query").len(), MAX_RESULTS);
+        assert_eq!(
+            registry
+                .search_provider(&ProviderId::new("many"), "query")
+                .len(),
+            MAX_RESULTS
+        );
+    }
+
+    #[test]
+    fn search_provider_only_calls_the_selected_provider() {
+        let queries = Rc::new(RefCell::new(Vec::new()));
+        let registry = Providers::from_providers(vec![
+            Box::new(TestProvider::recording("applications", Rc::clone(&queries))),
+            Box::new(TestProvider::recording("windows", Rc::clone(&queries))),
+        ]);
+
+        let applications = ProviderId::new("applications");
+        assert_eq!(registry.search_provider(&applications, "fire").len(), 1);
+        assert_eq!(
+            registry
+                .search_provider(&ProviderId::new("missing"), "ignored")
+                .len(),
+            0
+        );
+        assert_eq!(
+            queries.borrow().as_slice(),
+            [String::from("applications:fire")]
+        );
     }
 
     #[test]
