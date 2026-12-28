@@ -46,6 +46,7 @@ pub struct Config {
     pub renderer: Renderer,
     pub applications: ApplicationsConfig,
     pub plugins: PluginsConfig,
+    pub search: SearchConfig,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -60,6 +61,24 @@ pub struct ApplicationsConfig {
 pub struct PluginsConfig {
     /// Additional plugin search paths, before automatically discovered paths.
     pub search_path: Vec<PathBuf>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SearchConfig {
+    /// Provider tag used for non-empty input without an explicit tag.
+    pub default_tag: String,
+    /// Provider shown for completely empty input.
+    pub home_tag: String,
+}
+
+impl Default for SearchConfig {
+    fn default() -> Self {
+        Self {
+            default_tag: "@applications".to_owned(),
+            home_tag: "@applications".to_owned(),
+        }
+    }
 }
 
 impl Config {
@@ -153,6 +172,8 @@ mod tests {
         assert_eq!(config.renderer, Renderer::Cairo);
         assert!(config.applications.executable_search_path.is_empty());
         assert!(config.plugins.search_path.is_empty());
+        assert_eq!(config.search.default_tag, "@applications");
+        assert_eq!(config.search.home_tag, "@applications");
     }
 
     #[test]
@@ -184,6 +205,15 @@ mod tests {
     }
 
     #[test]
+    fn parses_search_tags() {
+        let config =
+            parse_config("[search]\ndefault_tag = \"@windows\"\nhome_tag = \"@applications\"")
+                .unwrap();
+        assert_eq!(config.search.default_tag, "@windows");
+        assert_eq!(config.search.home_tag, "@applications");
+    }
+
+    #[test]
     fn parses_plugin_search_paths() {
         let config =
             parse_config("[plugins]\nsearch_path = [\"/extra/plugins\", \"/opt/plugins\"]")
@@ -211,6 +241,7 @@ mod tests {
             ("root", "renderer = \"gl\"\nunknown = true"),
             ("applications", "[applications]\nunknown = true"),
             ("plugins", "[plugins]\nunknown = true"),
+            ("search", "[search]\nunknown = true"),
         ];
 
         for (section, contents) in cases {

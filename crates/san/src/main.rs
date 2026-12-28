@@ -2,6 +2,7 @@ mod app;
 mod cli;
 mod config;
 mod error;
+mod query;
 
 use clap::Parser;
 use cli::{Cli, Command, has_primary_instance};
@@ -46,5 +47,5 @@ fn main() {
         }
     }
 
-    app::run(cli, config.plugins);
+    app::run(cli, config.plugins, config.search);
 }

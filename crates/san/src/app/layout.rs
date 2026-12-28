@@ -93,7 +93,7 @@ impl ResultsPanel {
 
                     #[name = "empty_label"]
                     gtk::Label {
-                        set_label: "没有找到匹配的应用",
+                        set_label: "没有找到匹配的结果",
                         set_margin_all: 24,
                         add_css_class: "dim-label",
                     },
@@ -149,7 +149,8 @@ impl ResultsPanel {
     }
 
     pub(super) fn sync(&self, query: &str, has_results: bool, status: &str) {
-        self.root.set_reveal_child(!query.trim().is_empty());
+        self.root
+            .set_reveal_child(!query.trim().is_empty() || has_results || !status.is_empty());
         self.empty_label.set_visible(!has_results);
         self.scroll.set_visible(has_results);
         self.status_label.set_label(status);

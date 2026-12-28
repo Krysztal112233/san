@@ -17,21 +17,22 @@ use gtk::prelude::*;
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
-use row::item_row;
-use san_core::{ActionOutcome, ListItem, Providers};
+use row::{item_row, provider_row};
+use san_core::{ActionOutcome, ListItem, ProviderId, Providers};
 use scrolling::scroll_to_row;
 use tracing::error;
 use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::{
     cli::{APPLICATION_ID, Cli, Command},
-    config::PluginsConfig,
+    config::{PluginsConfig, SearchConfig},
     error::{AppError, action_user_message},
+    query::{ProviderChoices, QueryInput, SearchDefaults},
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
 
-pub fn run(cli: Cli, plugins: PluginsConfig) {
+pub fn run(cli: Cli, plugins: PluginsConfig, search: SearchConfig) {
     let activation_sender = ActivationSender::default();
     let app = RelmApp::new(APPLICATION_ID)
         .visible_on_activate(false)
@@ -85,6 +86,7 @@ pub fn run(cli: Cli, plugins: PluginsConfig) {
         daemon: cli.daemon,
         activation_sender,
         plugins,
+        search,
     });
 }
 
@@ -92,12 +94,16 @@ struct LauncherInit {
     daemon: bool,
     activation_sender: ActivationSender,
     plugins: PluginsConfig,
+    search: SearchConfig,
 }
 
 struct LauncherApp {
     providers: Providers,
+    default_provider: Option<ProviderId>,
+    home_provider: Option<ProviderId>,
+    provider_choices: ProviderChoices,
     query: String,
-    results: Vec<ListItem>,
+    results: Vec<ResultRow>,
     results_dirty: Cell<bool>,
     selected: usize,
     status: String,
@@ -109,6 +115,12 @@ struct LauncherApp {
     content_animation: Rc<AnimationSlot>,
     scroll_animation: Rc<AnimationSlot>,
     window: gtk::Window,
+}
+
+#[derive(Clone, Debug)]
+enum ResultRow {
+    Item(ListItem),
+    Provider(ProviderId),
 }
 
 #[derive(Debug)]
@@ -206,13 +218,48 @@ impl LauncherApp {
     }
 
     fn refresh_results(&mut self) {
-        self.results = if self.query.trim().is_empty() {
-            Vec::new()
-        } else {
-            self.providers.search(&self.query)
+        let results = match QueryInput::parse(&self.query) {
+            QueryInput::Home => self.search_provider(self.home_provider.as_ref(), ""),
+            QueryInput::ProviderLookup(filter) => self
+                .provider_choices
+                .search(filter)
+                .into_iter()
+                .map(ResultRow::Provider)
+                .collect(),
+            QueryInput::Scoped { provider, query } => {
+                let provider = ProviderId::new(provider);
+                self.providers
+                    .search_provider(&provider, query)
+                    .into_iter()
+                    .map(ResultRow::Item)
+                    .collect()
+            }
+            QueryInput::Default(query) => {
+                self.search_provider(self.default_provider.as_ref(), query)
+            }
         };
+        self.results = results;
         self.results_dirty.set(true);
         self.selected = 0;
+    }
+
+    fn search_provider(&self, provider: Option<&ProviderId>, query: &str) -> Vec<ResultRow> {
+        provider.map_or_else(Vec::new, |provider| {
+            self.providers
+                .search_provider(provider, query)
+                .into_iter()
+                .map(ResultRow::Item)
+                .collect()
+        })
+    }
+
+    fn select_provider(&mut self, provider: &ProviderId) {
+        let query = format!("@{} ", provider.as_str());
+        self.query = query.clone();
+        self.layout.search.entry.set_text(&query);
+        self.layout.search.entry.set_position(-1);
+        self.status.clear();
+        self.refresh_results();
     }
 
     fn select_next(&mut self) {
@@ -226,16 +273,19 @@ impl LauncherApp {
     }
 
     fn activate(&mut self, result_index: usize) {
-        let Some(item) = self.results.get(result_index) else {
+        let Some(row) = self.results.get(result_index).cloned() else {
             return;
         };
 
-        match self.providers.activate(&item.key, &item.action) {
-            Ok(ActionOutcome::Dismiss) => self.dismiss(),
-            Err(error) => {
-                self.status = action_user_message(&error);
-                error!(error = %AppError::from(error), "action failed");
-            }
+        match row {
+            ResultRow::Provider(provider) => self.select_provider(&provider),
+            ResultRow::Item(item) => match self.providers.activate(&item.key, &item.action) {
+                Ok(ActionOutcome::Dismiss) => self.dismiss(),
+                Err(error) => {
+                    self.status = action_user_message(&error);
+                    error!(error = %AppError::from(error), "action failed");
+                }
+            },
         }
     }
 
@@ -279,12 +329,15 @@ impl SimpleComponent for LauncherApp {
             daemon,
             activation_sender,
             plugins,
+            search,
         } = init;
         activation_sender.replace(Some(sender.clone()));
 
         let mut providers = san_core::builtin_providers();
         providers.extend(san_plugins::discover(&plugins.search_path));
         let providers = Providers::from_providers(providers);
+        let defaults = SearchDefaults::resolve(&search, &providers);
+        let provider_choices = ProviderChoices::new(&providers);
 
         configure_layer_shell(&root);
         load_css();
@@ -292,6 +345,9 @@ impl SimpleComponent for LauncherApp {
         let target_margin = Rc::new(Cell::new(0));
         let model = Self {
             providers,
+            default_provider: defaults.default_provider,
+            home_provider: defaults.home_provider,
+            provider_choices,
             query: String::new(),
             results: Vec::new(),
             results_dirty: Cell::new(true),
@@ -343,9 +399,11 @@ impl SimpleComponent for LauncherApp {
             LauncherMsg::WindowHidden => self.reset_hidden(),
             _ if self.closing => {}
             LauncherMsg::QueryChanged(query) => {
-                self.query = query;
-                self.status.clear();
-                self.refresh_results();
+                if self.query != query {
+                    self.query = query;
+                    self.status.clear();
+                    self.refresh_results();
+                }
             }
             LauncherMsg::SelectNext => self.select_next(),
             LauncherMsg::SelectPrevious => self.select_previous(),
@@ -368,8 +426,12 @@ impl SimpleComponent for LauncherApp {
                 results.remove(&row);
             }
 
-            for item in &model.results {
-                results.append(&item_row(item));
+            for row in &model.results {
+                let row = match row {
+                    ResultRow::Item(item) => item_row(item),
+                    ResultRow::Provider(provider) => provider_row(provider),
+                };
+                results.append(&row);
             }
             model.scroll_animation.cancel();
             results_scroll.vadjustment().set_value(0.0);

@@ -3,16 +3,12 @@ use relm4::{
     gtk::{self, prelude::*},
 };
 
-use san_core::ListItem;
+use san_core::{ListItem, ProviderId};
 
-pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
+fn row(title: &str, description: Option<&str>, icon_source: gtk::gio::Icon) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     content.set_margin_all(12);
 
-    let icon_source = item
-        .icon
-        .clone()
-        .unwrap_or_else(|| gtk::gio::ThemedIcon::new("image-missing").upcast());
     let icon = gtk::Image::from_gicon(&icon_source);
     icon.set_pixel_size(32);
     content.append(&icon);
@@ -20,12 +16,12 @@ pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     let labels = gtk::Box::new(gtk::Orientation::Vertical, 2);
     labels.set_hexpand(true);
 
-    let name = gtk::Label::new(Some(&item.title));
+    let name = gtk::Label::new(Some(title));
     name.set_halign(gtk::Align::Start);
     name.set_ellipsize(gtk::pango::EllipsizeMode::End);
     labels.append(&name);
 
-    let description = match &item.description {
+    let description = match description {
         Some(description) => gtk::Label::new(Some(description)),
         None => {
             let label = gtk::Label::new(Some("No description"));
@@ -43,4 +39,18 @@ pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&content));
     row
+}
+
+pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
+    let icon_source = item
+        .icon
+        .clone()
+        .unwrap_or_else(|| gtk::gio::ThemedIcon::new("image-missing").upcast());
+    row(&item.title, item.description.as_deref(), icon_source)
+}
+
+pub(super) fn provider_row(provider: &ProviderId) -> gtk::ListBoxRow {
+    let title = format!("@{}", provider.as_str());
+    let icon_source = gtk::gio::ThemedIcon::new("system-search-symbolic").upcast();
+    row(&title, Some("搜索此 provider"), icon_source)
 }
