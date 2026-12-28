@@ -70,15 +70,12 @@ pub struct PluginsConfig {
 pub struct SearchConfig {
     /// Provider tag used for non-empty input without an explicit tag.
     pub default_tag: String,
-    /// Provider shown for completely empty input.
-    pub home_tag: String,
 }
 
 impl Default for SearchConfig {
     fn default() -> Self {
         Self {
             default_tag: DEFAULT_PROVIDER_TAG.to_owned(),
-            home_tag: DEFAULT_PROVIDER_TAG.to_owned(),
         }
     }
 }
@@ -175,7 +172,6 @@ mod tests {
         assert!(config.applications.executable_search_path.is_empty());
         assert!(config.plugins.search_path.is_empty());
         assert_eq!(config.search.default_tag, "@applications");
-        assert_eq!(config.search.home_tag, "@applications");
     }
 
     #[test]
@@ -208,11 +204,8 @@ mod tests {
 
     #[test]
     fn parses_search_tags() {
-        let config =
-            parse_config("[search]\ndefault_tag = \"@windows\"\nhome_tag = \"@applications\"")
-                .unwrap();
+        let config = parse_config("[search]\ndefault_tag = \"@windows\"").unwrap();
         assert_eq!(config.search.default_tag, "@windows");
-        assert_eq!(config.search.home_tag, "@applications");
     }
 
     #[test]

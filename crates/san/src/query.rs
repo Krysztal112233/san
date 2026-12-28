@@ -115,39 +115,17 @@ fn completion_suffix(input: &str, provider: &ProviderId) -> Option<String> {
         .then(|| tag[input.len()..].to_owned())
 }
 
-pub struct SearchDefaults {
-    pub default_provider: Option<ProviderId>,
-    pub home_provider: Option<ProviderId>,
-}
-
-impl SearchDefaults {
-    pub fn resolve(config: &SearchConfig, providers: &Providers) -> Self {
-        let default_provider = resolve_or_fallback(
-            &config.default_tag,
-            providers,
-            "unknown default search tag; using fallback",
-        );
-        let home_provider = resolve_or_fallback(
-            &config.home_tag,
-            providers,
-            "invalid or unsupported home tag; using applications home when available",
-        );
-
-        Self {
-            default_provider,
-            home_provider,
-        }
-    }
-}
-
-fn resolve_or_fallback(
-    tag: &str,
+pub fn resolve_default_provider(
+    config: &SearchConfig,
     providers: &Providers,
-    warning: &'static str,
 ) -> Option<ProviderId> {
-    resolve_provider_tag(tag, providers).or_else(|| {
+    resolve_provider_tag(&config.default_tag, providers).or_else(|| {
         let fallback = resolve_provider_tag(DEFAULT_PROVIDER_TAG, providers);
-        warn!(tag = tag, fallback = ?fallback, "{}", warning);
+        warn!(
+            tag = config.default_tag,
+            fallback = ?fallback,
+            "unknown default search tag; using fallback"
+        );
         fallback
     })
 }
@@ -193,16 +171,6 @@ mod tests {
             ids.iter()
                 .map(|id| Box::new(TestProvider(id)) as Box<dyn Provider>)
                 .collect(),
-        )
-    }
-
-    fn search_defaults(default_tag: &str, home_tag: &str) -> SearchDefaults {
-        SearchDefaults::resolve(
-            &SearchConfig {
-                default_tag: default_tag.to_owned(),
-                home_tag: home_tag.to_owned(),
-            },
-            &providers(&["applications", "windows"]),
         )
     }
 
@@ -320,35 +288,33 @@ mod tests {
 
     #[test]
     fn resolves_configured_provider_tags_with_applications_fallback() {
-        let defaults = search_defaults("@windows", "@windows");
-        assert_eq!(
-            defaults.default_provider.as_ref().map(ProviderId::as_str),
-            Some("windows")
+        let all = providers(&["applications", "windows"]);
+        let windows = resolve_default_provider(
+            &SearchConfig {
+                default_tag: "@windows".to_owned(),
+            },
+            &all,
         );
-        assert_eq!(
-            defaults.home_provider.as_ref().map(ProviderId::as_str),
-            Some("windows")
-        );
+        assert_eq!(windows.as_ref().map(ProviderId::as_str), Some("windows"));
 
-        let fallbacks = search_defaults("@missing", "@missing");
-        assert_eq!(
-            fallbacks.default_provider.as_ref().map(ProviderId::as_str),
-            Some("applications")
+        let fallback = resolve_default_provider(
+            &SearchConfig {
+                default_tag: "@missing".to_owned(),
+            },
+            &all,
         );
         assert_eq!(
-            fallbacks.home_provider.as_ref().map(ProviderId::as_str),
+            fallback.as_ref().map(ProviderId::as_str),
             Some("applications")
         );
 
         let windows_only = providers(&["windows"]);
-        let missing = SearchDefaults::resolve(
+        let missing = resolve_default_provider(
             &SearchConfig {
                 default_tag: "@missing".to_owned(),
-                home_tag: "@missing".to_owned(),
             },
             &windows_only,
         );
-        assert!(missing.default_provider.is_none());
-        assert!(missing.home_provider.is_none());
+        assert!(missing.is_none());
     }
 }

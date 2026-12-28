@@ -270,7 +270,7 @@ impl ResultsPanel {
 
     pub(super) fn sync(&self, query: &str, has_results: bool, status: &str) {
         self.root
-            .set_reveal_child(!query.trim().is_empty() || has_results || !status.is_empty());
+            .set_reveal_child(!query.trim().is_empty() || !status.is_empty());
         self.empty_label.set_visible(!has_results);
         self.scroll.set_visible(has_results);
         self.status_label.set_label(status);

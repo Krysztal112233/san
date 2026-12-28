@@ -27,7 +27,7 @@ use crate::{
     cli::{APPLICATION_ID, Cli, Command},
     config::{PluginsConfig, SearchConfig},
     error::{AppError, action_user_message},
-    query::{ProviderChoices, QueryInput, SearchDefaults, provider_tag},
+    query::{ProviderChoices, QueryInput, provider_tag, resolve_default_provider},
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
@@ -100,7 +100,6 @@ struct LauncherInit {
 struct LauncherApp {
     providers: Providers,
     default_provider: Option<ProviderId>,
-    home_provider: Option<ProviderId>,
     provider_choices: ProviderChoices,
     query: String,
     results: Vec<ResultRow>,
@@ -220,7 +219,7 @@ impl LauncherApp {
 
     fn refresh_results(&mut self) {
         let results = match QueryInput::parse(&self.query) {
-            QueryInput::Home => self.search_provider(self.home_provider.as_ref(), ""),
+            QueryInput::Home => Vec::new(),
             QueryInput::ProviderLookup(filter) => self
                 .provider_choices
                 .search(filter)
@@ -340,7 +339,7 @@ impl SimpleComponent for LauncherApp {
         let mut providers = san_core::builtin_providers();
         providers.extend(san_plugins::discover(&plugins.search_path));
         let providers = Providers::from_providers(providers);
-        let defaults = SearchDefaults::resolve(&search, &providers);
+        let default_provider = resolve_default_provider(&search, &providers);
         let provider_choices = ProviderChoices::new(&providers);
 
         configure_layer_shell(&root);
@@ -349,8 +348,7 @@ impl SimpleComponent for LauncherApp {
         let target_margin = Rc::new(Cell::new(0));
         let model = Self {
             providers,
-            default_provider: defaults.default_provider,
-            home_provider: defaults.home_provider,
+            default_provider,
             provider_choices,
             query: String::new(),
             results: Vec::new(),
