@@ -120,6 +120,17 @@ mod tests {
             .collect()
     }
 
+    fn file_candidates() -> Vec<Candidate> {
+        candidates(&[
+            (
+                "fuzzy",
+                "File Index Remote Executor",
+                "File Index Remote Executor Tools",
+            ),
+            ("firefox", "Firefox", "Firefox Web Browser"),
+        ])
+    }
+
     fn matching_ids<'a>(search: &Search, candidates: &'a [Candidate], query: &str) -> Vec<&'a str> {
         search
             .search(query, candidates)
@@ -130,14 +141,7 @@ mod tests {
 
     #[test]
     fn ranks_contiguous_match_first() {
-        let candidates = candidates(&[
-            (
-                "fuzzy",
-                "File Index Remote Executor",
-                "File Index Remote Executor Tools",
-            ),
-            ("firefox", "Firefox", "Firefox Web Browser"),
-        ]);
+        let candidates = file_candidates();
 
         assert_eq!(
             matching_ids(&Search::new(), &candidates, "fire"),
@@ -147,14 +151,7 @@ mod tests {
 
     #[test]
     fn ignores_case_and_requires_every_term() {
-        let candidates = candidates(&[
-            (
-                "fuzzy",
-                "File Index Remote Executor",
-                "File Index Remote Executor Tools",
-            ),
-            ("firefox", "Firefox", "Firefox Web Browser"),
-        ]);
+        let candidates = file_candidates();
         let search = Search::new();
 
         assert_eq!(matching_ids(&search, &candidates, "FiReFoX"), ["firefox"]);

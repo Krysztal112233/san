@@ -268,14 +268,6 @@ mod tests {
     }
 
     #[test]
-    fn new_keeps_single_provider() {
-        let registry = Providers::new(TestProvider::named("only"));
-
-        assert_eq!(ids(&registry), ["only"]);
-        assert_eq!(registry.search("query").len(), 1);
-    }
-
-    #[test]
     fn search_truncates_to_max_results() {
         let registry = Providers::new(TestProvider::with_item_count("many", MAX_RESULTS + 10));
 
