@@ -31,6 +31,13 @@ impl Renderer {
             Self::Auto => None,
         }
     }
+
+    fn env_value(self, existing: Option<&std::ffi::OsStr>) -> Option<&'static str> {
+        if existing.is_some_and(|value| !value.is_empty()) {
+            return None;
+        }
+        self.gsk_value()
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -55,68 +62,58 @@ pub struct PluginsConfig {
     pub search_path: Vec<PathBuf>,
 }
 
-pub fn load(explicit_path: Option<&Path>) -> Result<Config, ConfigError> {
-    let (path, required) = match explicit_path {
-        Some(path) => (path.to_path_buf(), true),
-        None => {
-            let Some(path) = config_path() else {
-                return Ok(Config::default());
-            };
-            (path, false)
+impl Config {
+    pub fn load(explicit_path: Option<&Path>) -> Result<Self, ConfigError> {
+        let (path, required) = match explicit_path {
+            Some(path) => (path.to_path_buf(), true),
+            None => {
+                let Some(path) = Self::path() else {
+                    return Ok(Self::default());
+                };
+                (path, false)
+            }
+        };
+
+        Self::from_figment(Figment::from(
+            Toml::file(path).search(false).required(required),
+        ))
+    }
+
+    pub fn apply_renderer(&self) {
+        let existing = env::var_os("GSK_RENDERER");
+        let Some(value) = self.renderer.env_value(existing.as_deref()) else {
+            return;
+        };
+
+        // SAFETY: called before GTK/GSK initialization and before any worker threads start.
+        unsafe {
+            env::set_var("GSK_RENDERER", value);
         }
-    };
-
-    extract(Figment::from(
-        Toml::file(path).search(false).required(required),
-    ))
-}
-
-pub fn apply_renderer(config: &Config) {
-    let existing = env::var_os("GSK_RENDERER");
-    let Some(value) = renderer_env_value(config.renderer, existing.as_deref()) else {
-        return;
-    };
-
-    // SAFETY: called before GTK/GSK initialization and before any worker threads start.
-    unsafe {
-        env::set_var("GSK_RENDERER", value);
     }
-}
 
-fn extract(figment: Figment) -> Result<Config, ConfigError> {
-    figment.extract().map_err(ConfigError::from)
-}
-
-fn renderer_env_value(
-    renderer: Renderer,
-    existing: Option<&std::ffi::OsStr>,
-) -> Option<&'static str> {
-    if existing.is_some_and(|value| !value.is_empty()) {
-        return None;
+    fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
+        figment.extract().map_err(ConfigError::from)
     }
-    renderer.gsk_value()
-}
 
-fn config_path() -> Option<PathBuf> {
-    config_path_from(env::var_os("XDG_CONFIG_HOME"), env::var_os("HOME"))
-}
+    fn path() -> Option<PathBuf> {
+        Self::path_from(env::var_os("XDG_CONFIG_HOME"), env::var_os("HOME"))
+    }
 
-fn config_path_from(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
-    xdg_config_home
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            home.filter(|value| !value.is_empty())
-                .map(|home| PathBuf::from(home).join(".config"))
-        })
-        .map(|directory| directory.join("san").join("config.toml"))
+    fn path_from(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+        xdg_config_home
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                home.filter(|value| !value.is_empty())
+                    .map(|home| PathBuf::from(home).join(".config"))
+            })
+            .map(|directory| directory.join("san").join("config.toml"))
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Config, ConfigError, Renderer, config_path_from, extract, load, renderer_env_value,
-    };
+    use super::{Config, ConfigError, Renderer};
     use figment2::{
         Figment,
         providers::{Format, Toml},
@@ -128,7 +125,7 @@ mod tests {
     };
 
     fn parse_config(contents: &str) -> Result<Config, ConfigError> {
-        extract(Figment::from(Toml::string(contents)))
+        Config::from_figment(Figment::from(Toml::string(contents)))
     }
 
     #[test]
@@ -140,21 +137,22 @@ mod tests {
         fs::create_dir_all(&directory).unwrap();
         fs::write(&path, "renderer = \"gl\"").unwrap();
 
-        assert_eq!(load(Some(&path)).unwrap().renderer, Renderer::Gl);
+        assert_eq!(Config::load(Some(&path)).unwrap().renderer, Renderer::Gl);
 
         fs::remove_file(&path).unwrap();
-        assert!(matches!(load(Some(&path)), Err(ConfigError::Load { .. })));
+        assert!(matches!(
+            Config::load(Some(&path)),
+            Err(ConfigError::Load { .. })
+        ));
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
-    fn default_renderer_is_cairo() {
-        assert_eq!(Config::default().renderer, Renderer::Cairo);
-    }
-
-    #[test]
     fn empty_config_uses_defaults() {
-        assert_eq!(parse_config("").unwrap().renderer, Renderer::Cairo);
+        let config = parse_config("").unwrap();
+        assert_eq!(config.renderer, Renderer::Cairo);
+        assert!(config.applications.executable_search_path.is_empty());
+        assert!(config.plugins.search_path.is_empty());
     }
 
     #[test]
@@ -186,11 +184,6 @@ mod tests {
     }
 
     #[test]
-    fn plugins_config_defaults_to_empty() {
-        assert!(parse_config("").unwrap().plugins.search_path.is_empty());
-    }
-
-    #[test]
     fn parses_plugin_search_paths() {
         let config =
             parse_config("[plugins]\nsearch_path = [\"/extra/plugins\", \"/opt/plugins\"]")
@@ -205,14 +198,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_plugin_field() {
-        assert!(matches!(
-            parse_config("[plugins]\nunknown = true"),
-            Err(ConfigError::Load { .. })
-        ));
-    }
-
-    #[test]
     fn rejects_invalid_renderer() {
         assert!(matches!(
             parse_config("renderer = \"software\""),
@@ -222,22 +207,27 @@ mod tests {
 
     #[test]
     fn rejects_unknown_fields() {
-        assert!(matches!(
-            parse_config("renderer = \"gl\"\nunknown = true"),
-            Err(ConfigError::Load { .. })
-        ));
+        let cases = [
+            ("root", "renderer = \"gl\"\nunknown = true"),
+            ("applications", "[applications]\nunknown = true"),
+            ("plugins", "[plugins]\nunknown = true"),
+        ];
+
+        for (section, contents) in cases {
+            assert!(
+                matches!(parse_config(contents), Err(ConfigError::Load { .. })),
+                "expected {section} unknown field to be rejected"
+            );
+        }
     }
 
     #[test]
     fn explicit_environment_overrides_config() {
+        assert_eq!(Renderer::Cairo.env_value(Some(OsStr::new("gl"))), None);
+        assert_eq!(Renderer::Gl.env_value(None), Some("gl"));
+        assert_eq!(Renderer::Auto.env_value(None), None);
         assert_eq!(
-            renderer_env_value(Renderer::Cairo, Some(OsStr::new("gl"))),
-            None
-        );
-        assert_eq!(renderer_env_value(Renderer::Gl, None), Some("gl"));
-        assert_eq!(renderer_env_value(Renderer::Auto, None), None);
-        assert_eq!(
-            renderer_env_value(Renderer::Cairo, Some(OsStr::new(""))),
+            Renderer::Cairo.env_value(Some(OsStr::new(""))),
             Some("cairo")
         );
     }
@@ -245,18 +235,18 @@ mod tests {
     #[test]
     fn config_path_uses_xdg_then_home() {
         assert_eq!(
-            config_path_from(
+            Config::path_from(
                 Some(OsString::from("/tmp/xdg")),
                 Some(OsString::from("/home/user")),
             ),
             Some(PathBuf::from("/tmp/xdg/san/config.toml"))
         );
         assert_eq!(
-            config_path_from(None, Some(OsString::from("/home/user"))),
+            Config::path_from(None, Some(OsString::from("/home/user"))),
             Some(PathBuf::from("/home/user/.config/san/config.toml"))
         );
         assert_eq!(
-            config_path_from(Some(OsString::new()), Some(OsString::from("/home/user"))),
+            Config::path_from(Some(OsString::new()), Some(OsString::from("/home/user"))),
             Some(PathBuf::from("/home/user/.config/san/config.toml"))
         );
     }

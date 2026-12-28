@@ -20,14 +20,14 @@ fn main() {
         .with_writer(std::io::stderr)
         .init();
 
-    let config = match config::load(cli.config.as_deref()) {
+    let config = match config::Config::load(cli.config.as_deref()) {
         Ok(config) => config,
         Err(error) => {
             warn!(error = %AppError::from(error), "configuration loading warning");
             config::Config::default()
         }
     };
-    config::apply_renderer(&config);
+    config.apply_renderer();
     // SAFETY: GTK/GIO and worker threads have not been initialized yet.
     unsafe {
         prepare_executable_search_path(&config.applications.executable_search_path);
