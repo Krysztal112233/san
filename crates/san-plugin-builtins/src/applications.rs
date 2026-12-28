@@ -304,6 +304,19 @@ mod tests {
     }
 
     #[test]
+    fn empty_search_lists_applications_deterministically() {
+        let applications = applications(
+            "empty-search",
+            &[
+                ("zeta.desktop", "Zeta", "Last"),
+                ("alpha.desktop", "Alpha", "First"),
+            ],
+        );
+
+        assert_eq!(titles(&applications.search("")), ["Alpha", "Zeta"]);
+    }
+
+    #[test]
     fn search_uses_localized_desktop_name() {
         let applications = applications(
             "chinese",
