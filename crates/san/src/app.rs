@@ -132,6 +132,7 @@ enum LauncherMsg {
     SelectNext,
     SelectPrevious,
     ActivateSelected,
+    CompleteSelected,
     Activate(usize),
     Dismiss,
     WindowHidden,
@@ -272,6 +273,13 @@ impl LauncherApp {
         self.selected = self.selected.saturating_sub(1);
     }
 
+    fn complete_selected(&mut self) {
+        let Some(ResultRow::Provider(provider)) = self.results.get(self.selected).cloned() else {
+            return;
+        };
+        self.select_provider(&provider);
+    }
+
     fn activate(&mut self, result_index: usize) {
         let Some(row) = self.results.get(result_index).cloned() else {
             return;
@@ -408,6 +416,7 @@ impl SimpleComponent for LauncherApp {
             LauncherMsg::SelectNext => self.select_next(),
             LauncherMsg::SelectPrevious => self.select_previous(),
             LauncherMsg::ActivateSelected => self.activate(self.selected),
+            LauncherMsg::CompleteSelected => self.complete_selected(),
             LauncherMsg::Activate(index) => self.activate(index),
             LauncherMsg::Dismiss => self.close(),
         }
