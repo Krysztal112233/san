@@ -18,13 +18,21 @@
   color: alpha(@theme_fg_color, 0.6);
 }
 
-.search-entry {
+.search-entry,
+.provider-completion {
   font-size: 18px;
+}
+
+.search-entry {
   padding: 0;
   border: none;
   outline: none;
   box-shadow: none;
   background: transparent;
+}
+
+.provider-completion {
+  color: alpha(@theme_fg_color, 0.32);
 }
 
 .results {

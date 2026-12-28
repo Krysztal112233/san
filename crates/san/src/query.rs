@@ -4,9 +4,7 @@ use san_core::{
 };
 use tracing::warn;
 
-use crate::config::SearchConfig;
-
-const DEFAULT_PROVIDER: &str = "@applications";
+use crate::config::{DEFAULT_PROVIDER_TAG, SearchConfig};
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum QueryInput<'a> {
@@ -33,10 +31,22 @@ impl<'a> QueryInput<'a> {
     }
 }
 
+pub(crate) fn provider_tag(provider: &ProviderId) -> String {
+    format!("@{}", provider.as_str())
+}
+
 pub struct ProviderChoices {
     providers: Vec<ProviderId>,
     candidates: Vec<Candidate>,
     search: Search,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ProviderInputState {
+    Default,
+    Lookup { completion: Option<String> },
+    Invalid { token_len: usize },
+    Confirmed { token_len: usize },
 }
 
 impl ProviderChoices {
@@ -45,11 +55,7 @@ impl ProviderChoices {
         let candidates = providers
             .iter()
             .map(|provider| {
-                Candidate::new(
-                    provider.as_str(),
-                    format!("@{}", provider.as_str()),
-                    provider.as_str(),
-                )
+                Candidate::new(provider.as_str(), provider_tag(provider), provider.as_str())
             })
             .collect();
         Self {
@@ -66,6 +72,47 @@ impl ProviderChoices {
             .map(|index| self.providers[index].clone())
             .collect()
     }
+
+    pub fn input_state(&self, input: &str, selected: Option<&ProviderId>) -> ProviderInputState {
+        match QueryInput::parse(input) {
+            QueryInput::Home | QueryInput::Default(_) => ProviderInputState::Default,
+            QueryInput::ProviderLookup(filter) => {
+                if self.is_registered(filter) {
+                    ProviderInputState::Confirmed {
+                        token_len: 1 + filter.len(),
+                    }
+                } else {
+                    let completion =
+                        selected.and_then(|provider| completion_suffix(input, provider));
+                    ProviderInputState::Lookup { completion }
+                }
+            }
+            QueryInput::Scoped { provider, .. } => {
+                let token_len = 1 + provider.len();
+                if self.is_registered(provider) {
+                    ProviderInputState::Confirmed { token_len }
+                } else {
+                    ProviderInputState::Invalid { token_len }
+                }
+            }
+        }
+    }
+
+    fn is_registered(&self, id: &str) -> bool {
+        self.providers
+            .iter()
+            .any(|provider| provider.as_str() == id)
+    }
+}
+
+fn completion_suffix(input: &str, provider: &ProviderId) -> Option<String> {
+    let tag = provider_tag(provider);
+    if tag.len() <= input.len() || !tag.is_char_boundary(input.len()) {
+        return None;
+    }
+    tag[..input.len()]
+        .eq_ignore_ascii_case(input)
+        .then(|| tag[input.len()..].to_owned())
 }
 
 pub struct SearchDefaults {
@@ -75,24 +122,16 @@ pub struct SearchDefaults {
 
 impl SearchDefaults {
     pub fn resolve(config: &SearchConfig, providers: &Providers) -> Self {
-        let default_provider = resolve_provider_tag(&config.default_tag, providers).or_else(|| {
-            let fallback = resolve_provider_tag(DEFAULT_PROVIDER, providers);
-            warn!(
-                tag = config.default_tag,
-                fallback = ?fallback,
-                "unknown default search tag; using fallback"
-            );
-            fallback
-        });
-        let home_provider = resolve_provider_tag(&config.home_tag, providers).or_else(|| {
-            let fallback = resolve_provider_tag(DEFAULT_PROVIDER, providers);
-            warn!(
-                tag = config.home_tag,
-                fallback = ?fallback,
-                "invalid or unsupported home tag; using applications home when available"
-            );
-            fallback
-        });
+        let default_provider = resolve_or_fallback(
+            &config.default_tag,
+            providers,
+            "unknown default search tag; using fallback",
+        );
+        let home_provider = resolve_or_fallback(
+            &config.home_tag,
+            providers,
+            "invalid or unsupported home tag; using applications home when available",
+        );
 
         Self {
             default_provider,
@@ -101,16 +140,25 @@ impl SearchDefaults {
     }
 }
 
+fn resolve_or_fallback(
+    tag: &str,
+    providers: &Providers,
+    warning: &'static str,
+) -> Option<ProviderId> {
+    resolve_provider_tag(tag, providers).or_else(|| {
+        let fallback = resolve_provider_tag(DEFAULT_PROVIDER_TAG, providers);
+        warn!(tag = tag, fallback = ?fallback, "{}", warning);
+        fallback
+    })
+}
+
 fn resolve_provider_tag(tag: &str, providers: &Providers) -> Option<ProviderId> {
     let id = tag.strip_prefix('@').unwrap_or(tag);
     if id.is_empty() || id.chars().any(char::is_whitespace) {
         return None;
     }
     let provider = ProviderId::new(id);
-    providers
-        .provider_ids()
-        .into_iter()
-        .find(|registered| *registered == provider)
+    providers.contains(&provider).then_some(provider)
 }
 
 #[cfg(test)]
@@ -222,6 +270,52 @@ mod tests {
         assert_eq!(ids("w"), ["windows"]);
         assert_eq!(ids(""), ["applications", "windows"]);
         assert!(ids("missing").is_empty());
+    }
+
+    #[test]
+    fn classifies_provider_input_and_completion() {
+        let choices = ProviderChoices::new(&providers(&["applications", "windows"]));
+        let applications = ProviderId::new("applications");
+
+        assert_eq!(choices.input_state("", None), ProviderInputState::Default);
+        assert_eq!(
+            choices.input_state("fire", None),
+            ProviderInputState::Default
+        );
+        assert_eq!(
+            choices.input_state("@app", Some(&applications)),
+            ProviderInputState::Lookup {
+                completion: Some("lications".to_owned()),
+            }
+        );
+        assert_eq!(
+            choices.input_state("@", Some(&applications)),
+            ProviderInputState::Lookup {
+                completion: Some("applications".to_owned()),
+            }
+        );
+        assert_eq!(
+            choices.input_state("@missing", None),
+            ProviderInputState::Lookup { completion: None }
+        );
+        assert_eq!(
+            choices.input_state("@applications", Some(&applications)),
+            ProviderInputState::Confirmed {
+                token_len: "@applications".len(),
+            }
+        );
+        assert_eq!(
+            choices.input_state("@applications fire", Some(&applications)),
+            ProviderInputState::Confirmed {
+                token_len: "@applications".len(),
+            }
+        );
+        assert_eq!(
+            choices.input_state("@unknown fire", None),
+            ProviderInputState::Invalid {
+                token_len: "@unknown".len(),
+            }
+        );
     }
 
     #[test]

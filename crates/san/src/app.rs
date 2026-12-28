@@ -27,7 +27,7 @@ use crate::{
     cli::{APPLICATION_ID, Cli, Command},
     config::{PluginsConfig, SearchConfig},
     error::{AppError, action_user_message},
-    query::{ProviderChoices, QueryInput, SearchDefaults},
+    query::{ProviderChoices, QueryInput, SearchDefaults, provider_tag},
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
@@ -229,11 +229,7 @@ impl LauncherApp {
                 .collect(),
             QueryInput::Scoped { provider, query } => {
                 let provider = ProviderId::new(provider);
-                self.providers
-                    .search_provider(&provider, query)
-                    .into_iter()
-                    .map(ResultRow::Item)
-                    .collect()
+                self.search_provider(Some(&provider), query)
             }
             QueryInput::Default(query) => {
                 self.search_provider(self.default_provider.as_ref(), query)
@@ -255,7 +251,7 @@ impl LauncherApp {
     }
 
     fn select_provider(&mut self, provider: &ProviderId) {
-        let query = format!("@{} ", provider.as_str());
+        let query = format!("{} ", provider_tag(provider));
         self.query = query.clone();
         self.layout.search.entry.set_text(&query);
         self.layout.search.entry.set_position(-1);
@@ -424,6 +420,12 @@ impl SimpleComponent for LauncherApp {
 
     fn post_view() {
         let layout = &model.layout;
+        let selected = match model.results.get(model.selected) {
+            Some(ResultRow::Provider(provider)) => Some(provider),
+            _ => None,
+        };
+        let provider_state = model.provider_choices.input_state(&model.query, selected);
+        layout.search.sync_provider(&model.query, &provider_state);
         layout
             .results
             .sync(&model.query, !model.results.is_empty(), &model.status);

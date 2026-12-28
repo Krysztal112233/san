@@ -5,6 +5,8 @@ use relm4::{
 
 use san_core::{ListItem, ProviderId};
 
+use crate::query::provider_tag;
+
 fn row(title: &str, description: Option<&str>, icon_source: gtk::gio::Icon) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     content.set_margin_all(12);
@@ -50,7 +52,7 @@ pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
 }
 
 pub(super) fn provider_row(provider: &ProviderId) -> gtk::ListBoxRow {
-    let title = format!("@{}", provider.as_str());
+    let title = provider_tag(provider);
     let icon_source = gtk::gio::ThemedIcon::new("system-search-symbolic").upcast();
     row(&title, Some("搜索此 provider"), icon_source)
 }

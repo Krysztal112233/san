@@ -12,6 +12,8 @@ use serde::Deserialize;
 
 pub use crate::error::ConfigError;
 
+pub(crate) const DEFAULT_PROVIDER_TAG: &str = "@applications";
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Renderer {
@@ -75,8 +77,8 @@ pub struct SearchConfig {
 impl Default for SearchConfig {
     fn default() -> Self {
         Self {
-            default_tag: "@applications".to_owned(),
-            home_tag: "@applications".to_owned(),
+            default_tag: DEFAULT_PROVIDER_TAG.to_owned(),
+            home_tag: DEFAULT_PROVIDER_TAG.to_owned(),
         }
     }
 }
