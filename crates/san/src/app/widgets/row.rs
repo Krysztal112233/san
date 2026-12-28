@@ -43,7 +43,7 @@ fn row(title: &str, description: Option<&str>, icon_source: gtk::gio::Icon) -> g
     row
 }
 
-pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
+pub(in crate::app) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     let icon_source = item
         .icon
         .clone()
@@ -51,7 +51,7 @@ pub(super) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     row(&item.title, item.description.as_deref(), icon_source)
 }
 
-pub(super) fn provider_row(provider: &ProviderId) -> gtk::ListBoxRow {
+pub(in crate::app) fn provider_row(provider: &ProviderId) -> gtk::ListBoxRow {
     let title = provider_tag(provider);
     let icon_source = gtk::gio::ThemedIcon::new("system-search-symbolic").upcast();
     row(&title, Some("搜索此 provider"), icon_source)

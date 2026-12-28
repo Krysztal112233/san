@@ -1,8 +1,8 @@
 mod animation;
 mod input;
 mod layout;
-mod row;
 mod scrolling;
+mod widgets;
 mod window;
 
 use std::{
@@ -17,10 +17,10 @@ use gtk::prelude::*;
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use layout::LauncherLayout;
 use relm4::{RelmApp, gtk, prelude::*};
-use row::{item_row, provider_row};
 use san_core::{ActionOutcome, ListItem, ProviderId, Providers};
 use scrolling::scroll_to_row;
 use tracing::error;
+use widgets::{item_row, provider_row};
 use window::{configure_layer_shell, content_margin, load_css};
 
 use crate::{
