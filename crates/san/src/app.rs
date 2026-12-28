@@ -10,10 +10,7 @@ use std::{
     rc::Rc,
 };
 
-use animation::{
-    AnimationSlot, DismissAction, animate_content_in, animate_content_out, animations_enabled,
-    prewarm,
-};
+use animation::{AnimationSlot, DismissAction, animations_enabled};
 use clap::{CommandFactory, Parser};
 use gtk::gio::prelude::ApplicationCommandLineExt;
 use gtk::prelude::*;
@@ -160,7 +157,7 @@ impl LauncherApp {
         let window = self.window.clone();
         let animation = self.content_animation.clone();
         gtk::glib::idle_add_local_once(move || {
-            prewarm(&content, &window, &animation);
+            animation.prewarm(&content, &window);
         });
     }
 
@@ -183,7 +180,7 @@ impl LauncherApp {
         let target_margin = self.target_margin.clone();
         let animation = self.content_animation.clone();
         gtk::glib::idle_add_local_once(move || {
-            animate_content_in(&content, target_margin, &animation);
+            animation.animate_in(&content, target_margin);
         });
     }
 
@@ -254,12 +251,8 @@ impl LauncherApp {
         } else {
             DismissAction::Close
         };
-        animate_content_out(
-            &self.layout.content,
-            &self.window,
-            &self.content_animation,
-            action,
-        );
+        self.content_animation
+            .animate_out(&self.layout.content, &self.window, action);
     }
 }
 
