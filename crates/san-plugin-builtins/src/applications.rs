@@ -12,7 +12,7 @@ use gdk4::prelude::*;
 use gio::glib;
 use san_core::{
     ActionError, ActionId, ActionOutcome, ItemId, ItemKey, ListItem, MAX_RESULTS, Provider,
-    ProviderId,
+    ProviderId, ProviderManifest,
     search::{Candidate, Search},
 };
 use tracing::warn;
@@ -170,8 +170,12 @@ impl Applications {
 }
 
 impl Provider for Applications {
-    fn id(&self) -> ProviderId {
-        ProviderId::new(PROVIDER_ID)
+    fn manifest(&self) -> ProviderManifest {
+        ProviderManifest {
+            id: ProviderId::new(PROVIDER_ID),
+            name: "Applications".to_owned(),
+            icon: gio::ThemedIcon::new("application-x-executable").upcast(),
+        }
     }
 
     fn refresh(&mut self) {

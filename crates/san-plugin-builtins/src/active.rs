@@ -9,7 +9,7 @@ use gio::prelude::*;
 use parking_lot::{Condvar, Mutex};
 use san_core::{
     ActionError, ActionId, ActionOutcome, ItemId, ItemKey, ListItem, MAX_RESULTS, Provider,
-    ProviderId,
+    ProviderId, ProviderManifest,
     search::{Candidate, Search},
 };
 use serde::Deserialize;
@@ -183,8 +183,12 @@ impl Active {
 }
 
 impl Provider for Active {
-    fn id(&self) -> ProviderId {
-        ProviderId::new(PROVIDER_ID)
+    fn manifest(&self) -> ProviderManifest {
+        ProviderManifest {
+            id: ProviderId::new(PROVIDER_ID),
+            name: "Active Windows".to_owned(),
+            icon: gio::ThemedIcon::new("focus-windows-symbolic").upcast(),
+        }
     }
 
     fn search(&self, query: &str) -> Vec<ListItem> {

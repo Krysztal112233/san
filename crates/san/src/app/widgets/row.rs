@@ -3,7 +3,7 @@ use relm4::{
     gtk::{self, prelude::*},
 };
 
-use san_core::{ListItem, ProviderId};
+use san_core::{ListItem, ProviderId, ProviderManifest};
 
 use crate::query::provider_tag;
 
@@ -51,8 +51,20 @@ pub(in crate::app) fn item_row(item: &ListItem) -> gtk::ListBoxRow {
     row(&item.title, item.description.as_deref(), icon_source)
 }
 
-pub(in crate::app) fn provider_row(provider: &ProviderId) -> gtk::ListBoxRow {
+pub(in crate::app) fn provider_row(
+    provider: &ProviderId,
+    manifest: Option<&ProviderManifest>,
+) -> gtk::ListBoxRow {
     let title = provider_tag(provider);
-    let icon_source = gtk::gio::ThemedIcon::new("system-search-symbolic").upcast();
-    row(&title, Some("搜索此 provider"), icon_source)
+    let (description, icon_source) = match manifest {
+        Some(manifest) => (
+            format!("{} · 搜索此 provider", manifest.name),
+            manifest.icon.clone(),
+        ),
+        None => (
+            "搜索此 provider".to_owned(),
+            gtk::gio::ThemedIcon::new("system-search-symbolic").upcast(),
+        ),
+    };
+    row(&title, Some(&description), icon_source)
 }

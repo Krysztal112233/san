@@ -456,7 +456,10 @@ impl SimpleComponent for LauncherApp {
             for row in &model.results {
                 let row = match row {
                     ResultRow::Item(item) => item_row(item),
-                    ResultRow::Provider(provider) => provider_row(provider),
+                    ResultRow::Provider(provider) => {
+                        let manifest = model.providers.provider_manifest(provider);
+                        provider_row(provider, manifest.as_ref())
+                    }
                 };
                 results.append(&row);
             }

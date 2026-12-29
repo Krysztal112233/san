@@ -99,35 +99,58 @@ pub enum ActionOutcome {
     Dismiss,
 }
 
+#[derive(Clone, Debug)]
+pub struct ProviderManifest {
+    pub id: ProviderId,
+    pub name: String,
+    pub icon: gio::Icon,
+}
+
 pub trait Provider {
-    fn id(&self) -> ProviderId;
+    fn manifest(&self) -> ProviderManifest;
     fn refresh(&mut self) {}
     fn search(&self, query: &str) -> Vec<ListItem>;
     fn activate(&self, item: &ItemId, action: &ActionId) -> Result<ActionOutcome, ActionError>;
 }
 
+struct RegisteredProvider {
+    manifest: ProviderManifest,
+    provider: Box<dyn Provider>,
+}
+
 pub struct Providers {
-    providers: Vec<Box<dyn Provider>>,
+    providers: Vec<RegisteredProvider>,
 }
 
 impl Providers {
     pub fn new(provider: impl Provider + 'static) -> Self {
+        let manifest = provider.manifest();
         Self {
-            providers: vec![Box::new(provider)],
+            providers: vec![RegisteredProvider {
+                manifest,
+                provider: Box::new(provider),
+            }],
         }
     }
 
-    pub fn from_providers(mut providers: Vec<Box<dyn Provider>>) -> Self {
-        providers.sort_by_cached_key(|provider| provider.id().as_str().to_owned());
+    pub fn from_providers(providers: Vec<Box<dyn Provider>>) -> Self {
+        let mut providers: Vec<RegisteredProvider> = providers
+            .into_iter()
+            .map(|provider| RegisteredProvider {
+                manifest: provider.manifest(),
+                provider,
+            })
+            .collect();
+        providers.sort_by_cached_key(|entry| entry.manifest.id.as_str().to_owned());
 
         let mut retained = Vec::with_capacity(providers.len());
         let mut providers = providers.into_iter().peekable();
-        while let Some(provider) = providers.next() {
-            let id = provider.id();
+        while let Some(entry) = providers.next() {
+            let id = entry.manifest.id.clone();
             let mut count = 1usize;
             while providers
                 .peek()
-                .is_some_and(|next| next.id().as_str() == id.as_str())
+                .is_some_and(|next| next.manifest.id.as_str() == id.as_str())
             {
                 providers.next();
                 count += 1;
@@ -140,13 +163,13 @@ impl Providers {
                 );
                 continue;
             }
-            retained.push(provider);
+            retained.push(entry);
         }
 
         debug!(
             providers = ?retained
                 .iter()
-                .map(|provider| provider.id().as_str().to_owned())
+                .map(|entry| entry.manifest.id.as_str().to_owned())
                 .collect::<Vec<_>>(),
             "registered providers"
         );
@@ -157,26 +180,40 @@ impl Providers {
 
     pub fn refresh(&mut self) {
         for provider in &mut self.providers {
-            provider.refresh();
+            provider.provider.refresh();
         }
     }
 
     pub fn provider_ids(&self) -> Vec<ProviderId> {
         self.providers
             .iter()
-            .map(|provider| provider.id())
+            .map(|entry| entry.manifest.id.clone())
+            .collect()
+    }
+
+    pub fn provider_manifests(&self) -> Vec<ProviderManifest> {
+        self.providers
+            .iter()
+            .map(|entry| entry.manifest.clone())
             .collect()
     }
 
     fn provider(&self, id: &ProviderId) -> Option<&dyn Provider> {
         self.providers
             .iter()
-            .find(|provider| provider.id() == *id)
-            .map(|provider| provider.as_ref())
+            .find(|entry| entry.manifest.id == *id)
+            .map(|entry| entry.provider.as_ref())
     }
 
     pub fn contains(&self, id: &ProviderId) -> bool {
         self.provider(id).is_some()
+    }
+
+    pub fn provider_manifest(&self, id: &ProviderId) -> Option<ProviderManifest> {
+        self.providers
+            .iter()
+            .find(|entry| entry.manifest.id == *id)
+            .map(|entry| entry.manifest.clone())
     }
 
     pub fn search_provider(&self, provider: &ProviderId, query: &str) -> Vec<ListItem> {
@@ -192,7 +229,7 @@ impl Providers {
     pub fn search(&self, query: &str) -> Vec<ListItem> {
         self.providers
             .iter()
-            .flat_map(|provider| provider.search(query))
+            .flat_map(|entry| entry.provider.search(query))
             .take(MAX_RESULTS)
             .collect()
     }
@@ -210,6 +247,8 @@ impl Providers {
 #[cfg(test)]
 mod tests {
     use std::{cell::RefCell, rc::Rc};
+
+    use gio::prelude::*;
 
     use super::*;
 
@@ -246,8 +285,12 @@ mod tests {
     }
 
     impl Provider for TestProvider {
-        fn id(&self) -> ProviderId {
-            ProviderId::new(self.id.clone())
+        fn manifest(&self) -> ProviderManifest {
+            ProviderManifest {
+                id: ProviderId::new(self.id.clone()),
+                name: self.id.clone(),
+                icon: gio::ThemedIcon::new("system-search-symbolic").upcast(),
+            }
         }
 
         fn search(&self, query: &str) -> Vec<ListItem> {

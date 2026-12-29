@@ -10,7 +10,7 @@ use gio::{self, glib, prelude::*};
 use parking_lot::{Condvar, Mutex};
 use san_core::{
     ActionError, ActionId, ActionOutcome, ItemId, ItemKey, ListItem, MAX_RESULTS, Provider,
-    ProviderId,
+    ProviderId, ProviderManifest,
     search::{Candidate, Search},
 };
 use serde::Deserialize;
@@ -147,8 +147,12 @@ impl Tray {
 }
 
 impl Provider for Tray {
-    fn id(&self) -> ProviderId {
-        ProviderId::new(PROVIDER_ID)
+    fn manifest(&self) -> ProviderManifest {
+        ProviderManifest {
+            id: ProviderId::new(PROVIDER_ID),
+            name: "Tray".to_owned(),
+            icon: gio::ThemedIcon::new("focus-legacy-systray-symbolic").upcast(),
+        }
     }
 
     fn search(&self, query: &str) -> Vec<ListItem> {

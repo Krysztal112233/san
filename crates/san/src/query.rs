@@ -51,11 +51,20 @@ pub enum ProviderInputState {
 
 impl ProviderChoices {
     pub fn new(providers: &Providers) -> Self {
-        let providers = providers.provider_ids();
-        let candidates = providers
+        let manifests = providers.provider_manifests();
+        let providers = manifests
             .iter()
-            .map(|provider| {
-                Candidate::new(provider.as_str(), provider_tag(provider), provider.as_str())
+            .map(|manifest| manifest.id.clone())
+            .collect();
+        let candidates = manifests
+            .iter()
+            .map(|manifest| {
+                let search_text = format!("{} {}", manifest.id.as_str(), manifest.name);
+                Candidate::new(
+                    manifest.id.as_str(),
+                    provider_tag(&manifest.id),
+                    search_text,
+                )
             })
             .collect();
         Self {
@@ -141,7 +150,8 @@ fn resolve_provider_tag(tag: &str, providers: &Providers) -> Option<ProviderId> 
 
 #[cfg(test)]
 mod tests {
-    use san_core::{ActionError, ActionOutcome, ItemId, ListItem, Provider};
+    use relm4::gtk::gio::{self, prelude::*};
+    use san_core::{ActionError, ActionOutcome, ItemId, ListItem, Provider, ProviderManifest};
 
     use super::*;
     use crate::config::SearchConfig;
@@ -149,8 +159,12 @@ mod tests {
     struct TestProvider(&'static str);
 
     impl Provider for TestProvider {
-        fn id(&self) -> ProviderId {
-            ProviderId::new(self.0)
+        fn manifest(&self) -> ProviderManifest {
+            ProviderManifest {
+                id: ProviderId::new(self.0),
+                name: self.0.to_owned(),
+                icon: gio::ThemedIcon::new("system-search-symbolic").upcast(),
+            }
         }
 
         fn search(&self, _query: &str) -> Vec<ListItem> {
@@ -172,6 +186,33 @@ mod tests {
                 .map(|id| Box::new(TestProvider(id)) as Box<dyn Provider>)
                 .collect(),
         )
+    }
+
+    struct NamedProvider {
+        id: &'static str,
+        name: &'static str,
+    }
+
+    impl Provider for NamedProvider {
+        fn manifest(&self) -> ProviderManifest {
+            ProviderManifest {
+                id: ProviderId::new(self.id),
+                name: self.name.to_owned(),
+                icon: gio::ThemedIcon::new("system-search-symbolic").upcast(),
+            }
+        }
+
+        fn search(&self, _query: &str) -> Vec<ListItem> {
+            Vec::new()
+        }
+
+        fn activate(
+            &self,
+            _item: &ItemId,
+            _action: &san_core::ActionId,
+        ) -> Result<ActionOutcome, ActionError> {
+            unreachable!()
+        }
     }
 
     #[test]
@@ -238,6 +279,32 @@ mod tests {
         assert_eq!(ids("w"), ["windows"]);
         assert_eq!(ids(""), ["applications", "windows"]);
         assert!(ids("missing").is_empty());
+    }
+
+    #[test]
+    fn provider_choices_search_display_names_as_well_as_tags() {
+        let providers = Providers::from_providers(vec![
+            Box::new(NamedProvider {
+                id: "active",
+                name: "Active Windows",
+            }) as Box<dyn Provider>,
+            Box::new(NamedProvider {
+                id: "applications",
+                name: "Applications",
+            }) as Box<dyn Provider>,
+        ]);
+        let choices = ProviderChoices::new(&providers);
+        let ids = |filter| {
+            choices
+                .search(filter)
+                .into_iter()
+                .map(|provider| provider.as_str().to_owned())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(ids("active"), ["active"]);
+        assert_eq!(ids("windows"), ["active"]);
+        assert_eq!(ids("app"), ["applications"]);
     }
 
     #[test]
