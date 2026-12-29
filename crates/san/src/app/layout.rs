@@ -21,6 +21,7 @@ impl LauncherLayout {
                 set_halign: gtk::Align::Center,
                 set_valign: gtk::Align::Start,
                 set_width_request: CONTENT_WIDTH,
+                add_css_class: "san-content",
 
                 append = &search.root.clone(),
                 append = &results.root.clone(),

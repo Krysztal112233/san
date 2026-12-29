@@ -10,7 +10,7 @@ use std::{
     rc::Rc,
 };
 
-use animation::{AnimationSlot, DismissAction, animations_enabled};
+use animation::{AnimationSlot, DismissAction, ProviderPulse, animations_enabled};
 use clap::{CommandFactory, Parser};
 use gtk::gio::prelude::ApplicationCommandLineExt;
 use gtk::prelude::*;
@@ -27,7 +27,9 @@ use crate::{
     cli::{APPLICATION_ID, Cli, Command},
     config::{PluginsConfig, SearchConfig},
     error::{AppError, action_user_message},
-    query::{ProviderChoices, QueryInput, provider_tag, resolve_default_provider},
+    query::{
+        ProviderChoices, ProviderInputState, QueryInput, provider_tag, resolve_default_provider,
+    },
 };
 
 type ActivationSender = Rc<RefCell<Option<ComponentSender<LauncherApp>>>>;
@@ -104,6 +106,7 @@ struct LauncherApp {
     query: String,
     results: Vec<ResultRow>,
     results_dirty: Cell<bool>,
+    provider_confirmed: Cell<bool>,
     selected: usize,
     status: String,
     closing: bool,
@@ -112,6 +115,7 @@ struct LauncherApp {
     layout: LauncherLayout,
     target_margin: Rc<Cell<i32>>,
     content_animation: Rc<AnimationSlot>,
+    provider_animation: ProviderPulse,
     scroll_animation: Rc<AnimationSlot>,
     window: gtk::Window,
 }
@@ -140,6 +144,8 @@ enum LauncherMsg {
 impl LauncherApp {
     fn show(&mut self) {
         self.closing = false;
+        self.provider_confirmed.set(false);
+        self.provider_animation.reset();
         self.scroll_animation.cancel();
 
         self.window.set_keyboard_mode(KeyboardMode::Exclusive);
@@ -212,6 +218,8 @@ impl LauncherApp {
         self.selected = 0;
         self.status.clear();
         self.closing = false;
+        self.provider_confirmed.set(false);
+        self.provider_animation.reset();
         self.content_animation.cancel();
         self.scroll_animation.cancel();
         trim_heap();
@@ -297,6 +305,7 @@ impl LauncherApp {
             return;
         }
         self.closing = true;
+        self.provider_animation.reset();
         self.scroll_animation.cancel();
 
         let action = if self.daemon {
@@ -346,6 +355,8 @@ impl SimpleComponent for LauncherApp {
         load_css();
 
         let target_margin = Rc::new(Cell::new(0));
+        let layout = LauncherLayout::new();
+        let provider_animation = ProviderPulse::new(&layout.content);
         let model = Self {
             providers,
             default_provider,
@@ -353,14 +364,16 @@ impl SimpleComponent for LauncherApp {
             query: String::new(),
             results: Vec::new(),
             results_dirty: Cell::new(true),
+            provider_confirmed: Cell::new(false),
             selected: 0,
             status: String::new(),
             closing: false,
             daemon,
             has_shown: false,
-            layout: LauncherLayout::new(),
+            layout,
             target_margin: target_margin.clone(),
             content_animation: Rc::new(AnimationSlot::default()),
+            provider_animation,
             scroll_animation: Rc::new(AnimationSlot::default()),
             window: root.clone(),
         };
@@ -424,6 +437,11 @@ impl SimpleComponent for LauncherApp {
         };
         let provider_state = model.provider_choices.input_state(&model.query, selected);
         layout.search.sync_provider(&model.query, &provider_state);
+        let confirmed = matches!(provider_state, ProviderInputState::Confirmed { .. });
+        let was_confirmed = model.provider_confirmed.replace(confirmed);
+        if confirmed && !was_confirmed {
+            model.provider_animation.animate();
+        }
         layout
             .results
             .sync(&model.query, !model.results.is_empty(), &model.status);
