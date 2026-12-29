@@ -1,22 +1,19 @@
 [package]
 name = "san"
-edition.workspace = true
 version.workspace = true
+edition.workspace = true
 
 [dependencies]
-clap = { version = "4.6", features = ["derive"] }
-figment2 = { version = "0.11", default-features = false, features = ["toml"] }
-gtk4-layer-shell = "0.9"
-relm4 = { version = "0.11", features = ["gnome_44", "libadwaita"] }
-san-plugin-builtins = { path = "../san-plugin-builtins" }
-san-core = { path = "../san-core" }
-san-plugins = { path = "../san-plugins" }
-serde = { version = "1", features = ["derive"] }
+clap.workspace = true
+figment2.workspace = true
+gtk4-layer-shell.workspace = true
+relm4.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
+tracing-subscriber.workspace = true
+zbus.workspace = true
 
-[dependencies.tracing-subscriber]
-version = "0.3"
-default-features = false
-features = ["env-filter", "fmt"]
+san-core.workspace = true
+san-plugin-builtins.workspace = true
+san-plugins.workspace = true

@@ -1,8 +1,9 @@
 [package]
 name = "san-plugins"
-edition.workspace = true
 version.workspace = true
+edition.workspace = true
 
 [dependencies]
-san-core = { path = "../san-core" }
 tracing.workspace = true
+
+san-core.workspace = true

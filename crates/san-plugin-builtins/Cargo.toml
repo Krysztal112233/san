@@ -1,16 +1,17 @@
 [package]
 name = "san-plugin-builtins"
-edition.workspace = true
 version.workspace = true
+edition.workspace = true
 
 [dependencies]
-gdk4 = "0.11"
+gdk4.workspace = true
 gio.workspace = true
 gio-unix.workspace = true
-linkme = "0.3"
-parking_lot = "0.13"
-san-core = { path = "../san-core" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+linkme.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+san-core.workspace = true
