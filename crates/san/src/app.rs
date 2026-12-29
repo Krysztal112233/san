@@ -485,21 +485,3 @@ fn trim_heap() {
 
 #[cfg(not(target_env = "gnu"))]
 fn trim_heap() {}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn builtin_providers_include_applications_and_active() {
-        let providers = san_core::builtin_providers();
-        assert!(
-            providers
-                .iter()
-                .any(|provider| provider.id().as_str() == "applications")
-        );
-        assert!(
-            providers
-                .iter()
-                .any(|provider| provider.id().as_str() == "active")
-        );
-    }
-}

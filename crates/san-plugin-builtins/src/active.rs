@@ -1,8 +1,5 @@
 use std::{
-    env,
-    io::{self, BufRead, BufReader, Read, Write},
-    os::unix::net::UnixStream,
-    path::PathBuf,
+    io,
     sync::Arc,
     thread::{self, JoinHandle},
     time::Duration,
@@ -19,12 +16,11 @@ use serde::Deserialize;
 use thiserror::Error;
 use tracing::warn;
 
+use crate::niri::{self, NiriError};
+
 const PROVIDER_ID: &str = "active";
 const FOCUS_ACTION: &str = "focus";
-const NIRI_SOCKET_ENV: &str = "NIRI_SOCKET";
-const IPC_TIMEOUT: Duration = Duration::from_millis(100);
 const REFRESH_INTERVAL: Duration = Duration::from_millis(500);
-const MAX_REPLY_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Error)]
 enum ActiveError {
@@ -146,10 +142,19 @@ pub struct Active {
     _worker: Option<Worker>,
 }
 
+impl From<NiriError> for ActiveError {
+    fn from(error: NiriError) -> Self {
+        match error {
+            NiriError::Unavailable => Self::Unavailable,
+            NiriError::Io(source) => Self::Io(source),
+        }
+    }
+}
+
 impl Active {
     pub fn load() -> Self {
         let mut active = Self::from_windows(fetch_windows().unwrap_or_default());
-        if socket_path().is_ok() {
+        if niri::is_available() {
             active._worker = Worker::spawn(active.snapshot.clone());
         }
         active
@@ -313,48 +318,13 @@ fn refresh_loop(shared: SharedSnapshot, stop: Arc<(Mutex<bool>, Condvar)>) {
     }
 }
 
-fn socket_path() -> Result<PathBuf, ActiveError> {
-    let path = env::var_os(NIRI_SOCKET_ENV).ok_or(ActiveError::Unavailable)?;
-    let path = PathBuf::from(path);
-    if !path.is_absolute() {
-        return Err(ActiveError::Unavailable);
-    }
-    Ok(path)
-}
-
-fn connect() -> Result<UnixStream, ActiveError> {
-    let stream = UnixStream::connect(socket_path()?)?;
-    stream.set_read_timeout(Some(IPC_TIMEOUT))?;
-    stream.set_write_timeout(Some(IPC_TIMEOUT))?;
-    Ok(stream)
-}
-
-fn send_request(request: &str) -> Result<String, ActiveError> {
-    let mut stream = connect()?;
-    stream.write_all(request.as_bytes())?;
-    stream.write_all(b"\n")?;
-    stream.flush()?;
-
-    let mut line = String::new();
-    let bytes = BufReader::new(stream)
-        .take(MAX_REPLY_BYTES)
-        .read_line(&mut line)?;
-    if bytes == 0 {
-        return Err(ActiveError::Io(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            "niri IPC closed the connection",
-        )));
-    }
-    Ok(line)
-}
-
 fn fetch_windows() -> Result<Vec<Window>, ActiveError> {
-    parse_windows_reply(&send_request("\"Windows\"")?)
+    parse_windows_reply(&niri::send_request("\"Windows\"")?)
 }
 
 fn focus_window(id: u64) -> Result<(), ActiveError> {
     let request = format!("{{\"Action\":{{\"FocusWindow\":{{\"id\":{id}}}}}}}");
-    parse_focus_reply(&send_request(&request)?)
+    parse_focus_reply(&niri::send_request(&request)?)
 }
 
 fn parse_windows_reply(reply: &str) -> Result<Vec<Window>, ActiveError> {
